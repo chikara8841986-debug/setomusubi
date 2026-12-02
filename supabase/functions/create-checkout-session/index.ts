@@ -174,6 +174,25 @@ Deno.serve(async (req) => {
     const addonQty = Math.max(0, activeVehicles - FREE_VEHICLES)
 
     let customerId = biz.stripe_customer_id ?? ''
+
+    // 保存済みの顧客IDが、今のAPIキーのモード(テスト/本番)に存在するか確かめる。
+    // テストモードで作った cus_xxx は本番キーでは見つからず、そのままCheckoutに
+    // 渡すと "No such customer" で申込が失敗する。本番切替の直後に必ず起きるため、
+    // 見つからなければIDを捨てて作り直す(自己修復)。
+    if (customerId) {
+      try {
+        const existing = await stripe.customers.retrieve(customerId)
+        if ((existing as { deleted?: boolean }).deleted) customerId = ''
+      } catch (e: any) {
+        if (e?.code === 'resource_missing' || e?.statusCode === 404) {
+          console.warn('[create-checkout-session] 顧客IDが現在のモードに存在しないため再作成します:', customerId)
+          customerId = ''
+        } else {
+          throw e
+        }
+      }
+    }
+
     if (!customerId) {
       const customer = await stripe.customers.create({
         email: user.email,
