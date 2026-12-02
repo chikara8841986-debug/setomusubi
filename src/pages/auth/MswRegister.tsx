@@ -39,7 +39,7 @@ export default function MswRegister() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!hospitalName.trim()) {
-      setError('病院名を入力してください')
+      setError('病院・施設名を入力してください')
       return
     }
     // 予約が成立したあと事業所から連絡が取れないと運行できないため、電話番号は必須にする
@@ -111,7 +111,7 @@ export default function MswRegister() {
         {/* Brand */}
         <div className="text-center mb-6">
           <Link to="/" className="font-display text-3xl font-black text-teal-800 drop-shadow-sm tracking-wide">せとむすび</Link>
-          <p className="text-slate-600 text-sm mt-2">MSW（病院）新規登録</p>
+          <p className="text-slate-600 text-sm mt-2">病院・施設で働く方の新規登録</p>
         </div>
 
         {/* Progress */}
@@ -167,16 +167,16 @@ export default function MswRegister() {
             </>
           ) : (
             <>
-              <h2 className="text-base font-bold text-slate-800 mb-1">病院情報</h2>
-              <p className="text-xs text-slate-400 mb-5">予約申請時に事業所へ通知される病院情報を入力します（ステップ 2/2）</p>
+              <h2 className="text-base font-bold text-slate-800 mb-1">職場の情報</h2>
+              <p className="text-xs text-slate-400 mb-5">予約を申し込んだときに、事業所へ伝わる職場の情報です（ステップ 2/2）</p>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="label">病院名 <span className="text-red-500">*</span></label>
+                  <label className="label">病院・施設名 <span className="text-red-500">*</span></label>
                   <input type="text" className="input-base" value={hospitalName}
-                    onChange={e => setHospitalName(e.target.value)} required maxLength={100} placeholder="〇〇病院" />
+                    onChange={e => setHospitalName(e.target.value)} required maxLength={100} placeholder="〇〇病院、〇〇ケアセンター など" />
                 </div>
                 <div>
-                  <label className="label">病院住所</label>
+                  <label className="label">所在地</label>
                   <input type="text" className="input-base" value={hospitalAddress}
                     onChange={e => setHospitalAddress(e.target.value)} maxLength={300} placeholder="香川県丸亀市〇〇町..." />
                 </div>
@@ -226,6 +226,10 @@ export default function MswRegister() {
         <p className="mt-5 bg-white/75 backdrop-blur-md rounded-2xl px-5 py-3.5 text-center text-sm text-slate-700 shadow-sm">
           すでにアカウントをお持ちの方は{' '}
           <Link to="/login" className="text-teal-700 hover:text-teal-900 font-medium transition-colors">ログイン</Link>
+          <span className="block mt-1 text-xs">
+            個人として使う方は{' '}
+            <Link to="/register/personal" className="text-teal-700 hover:text-teal-900 font-medium">ご本人・ご家族の登録</Link>
+          </span>
         </p>
       </div>
     </div>

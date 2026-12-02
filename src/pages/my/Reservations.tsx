@@ -10,6 +10,7 @@ import { jstMonthStr } from '../../lib/jst'
 import { filterReservationsByMonth, sortReservationsNewestFirst } from '../../lib/reservationView'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
 import type { Reservation } from '../../types/database'
+import { EQUIPMENT_OPTIONS } from '../../lib/equipment'
 
 // 一般の方（ご利用者本人・ご家族）向けの予約一覧。src/pages/msw/Reservations.tsx をベースにしているが、
 // - hospital_id ではなく requester_user_id = 自分 で絞り込む
@@ -24,18 +25,17 @@ type ReservationWithBusiness = Reservation & {
   businesses: { name: string; cancel_phone: string | null } | null
 }
 
-const EQUIPMENT_LABELS: Record<string, string> = {
-  wheelchair: '車椅子',
-  reclining_wheelchair: 'リクライニング車椅子',
-  stretcher: 'ストレッチャー',
-}
+// 乗り方のラベルは src/lib/equipment.ts に一本化（「歩ける・杖」を含む）
+const EQUIPMENT_LABELS: Record<string, string> = Object.fromEntries(
+  EQUIPMENT_OPTIONS.map((o) => [o.value, o.label]),
+)
 
 const STATUS_MAP: Record<string, { cls: string; label: string }> = {
-  pending:   { cls: 'badge-red',  label: '申請中' },
+  pending:   { cls: 'badge-red',  label: '返事待ち' },
   confirmed: { cls: 'badge-blue', label: '確定' },
   completed: { cls: 'badge-green',label: '完了' },
   cancelled: { cls: 'badge-gray', label: 'キャンセル' },
-  rejected:  { cls: 'badge-gray', label: '非承認' },
+  rejected:  { cls: 'badge-gray', label: 'お断り' },
 }
 
 type Tab = 'active' | 'past'
@@ -88,7 +88,7 @@ export default function PersonalReservations() {
         if (payload.new?.status === 'confirmed') {
           showToast('予約が確定されました', 'info')
         } else if (payload.new?.status === 'rejected') {
-          showToast('申請が承認されませんでした', 'error')
+          showToast('事業所から、今回はお受けできないと返事がありました', 'error')
         }
         fetchReservations()
       })
@@ -154,7 +154,7 @@ export default function PersonalReservations() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-slate-800 mb-1">予約一覧</h1>
-      <p className="text-sm text-slate-600 mb-4 leading-relaxed">「進行中」は申請中・確定済みの予約、「過去の予約」は完了・キャンセル・非承認の予約を確認できます。</p>
+      <p className="text-sm text-slate-600 mb-4 leading-relaxed">「進行中」は返事待ち・予約確定の予約です。「過去の予約」には、完了・キャンセル・お断りになった予約が入ります。</p>
 
       <MonthFilter
         value={monthFilter}
@@ -187,8 +187,8 @@ export default function PersonalReservations() {
 
       {tab === 'active' && active.some(r => r.status === 'pending') && (
         <div className="mb-3 rounded-xl px-4 py-3 text-sm border bg-amber-50 border-amber-200 text-amber-800">
-          <p className="font-medium">申請中の予約があります</p>
-          <p className="mt-0.5">事業所が確認次第、承認または非承認の通知が来ます。</p>
+          <p className="font-medium">事業所の返事を待っている予約があります</p>
+          <p className="mt-0.5">事業所が確認すると、引き受けるかどうかのお知らせが届きます。</p>
         </div>
       )}
 
@@ -198,7 +198,7 @@ export default function PersonalReservations() {
             <>
               <div className="text-4xl mb-3">📋</div>
               <p className="text-slate-500 text-sm font-medium mb-1">進行中の予約はありません</p>
-              <p className="text-xs text-slate-400 mb-4">空きのある事業所を検索して予約申請しましょう</p>
+              <p className="text-xs text-slate-400 mb-4">空いている事業所を探して、予約を申し込めます</p>
               <button
                 onClick={() => navigate('/my/search')}
                 className="btn-primary text-sm"
@@ -272,13 +272,13 @@ export default function PersonalReservations() {
 
             {selected.status === 'pending' && (
               <div className="rounded-lg px-3 py-2 mb-4 text-sm border bg-amber-50 border-amber-200 text-amber-800">
-                <p className="font-medium">申請中です</p>
-                <p className="mt-0.5">事業所が確認後に承認または非承認を行います。</p>
+                <p className="font-medium">事業所の返事を待っています</p>
+                <p className="mt-0.5">乗る日の24時間前（当日の申し込みは3時間前）になっても返事がないときは、せとむすびからお知らせします。</p>
               </div>
             )}
             {selected.status === 'rejected' && (
               <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-4 text-sm text-slate-600 space-y-2">
-                <p>この申請は承認されませんでした。別の事業所をお探しください。</p>
+                <p>この予約は、事業所の都合でお受けできませんでした。別の事業所をお探しください。</p>
                 <button
                   onClick={() => navigate('/my/search', {
                     state: {
@@ -299,7 +299,7 @@ export default function PersonalReservations() {
                   })}
                   className="w-full text-center text-sm font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg py-2 hover:bg-teal-100 transition-colors"
                 >
-                  別の事業所を探して申請する →
+                  別の事業所を探す →
                 </button>
               </div>
             )}
@@ -309,7 +309,7 @@ export default function PersonalReservations() {
               <Row label="事業所" value={selected.businesses?.name ?? '—'} />
               <Row label="ご利用者" value={selected.patient_name} />
               <div className="flex gap-3">
-                <dt className="text-slate-500 w-20 flex-shrink-0 text-base">乗車地</dt>
+                <dt className="text-slate-500 w-20 flex-shrink-0 text-base">お迎え場所</dt>
                 <dd className="font-medium text-base flex-1 min-w-0">
                   <a href={mapsUrl(selected.patient_address)} target="_blank" rel="noopener noreferrer"
                     className="text-teal-700 hover:underline break-all">
@@ -322,7 +322,7 @@ export default function PersonalReservations() {
                 </dd>
               </div>
               <div className="flex gap-3">
-                <dt className="text-slate-500 w-20 flex-shrink-0 text-base">目的地</dt>
+                <dt className="text-slate-500 w-20 flex-shrink-0 text-base">行き先</dt>
                 <dd className="font-medium text-base flex-1 min-w-0">
                   <a href={mapsUrl(selected.destination)} target="_blank" rel="noopener noreferrer"
                     className="text-teal-700 hover:underline break-all">
@@ -335,8 +335,8 @@ export default function PersonalReservations() {
                 </dd>
               </div>
               {selected.caller_phone && <Row label="連絡先" value={selected.caller_phone} />}
-              <Row label="使用機材" value={EQUIPMENT_LABELS[selected.equipment]} />
-              <Row label="機材貸出" value={selected.equipment_rental ? 'あり' : 'なし'} />
+              <Row label="乗り方" value={EQUIPMENT_LABELS[selected.equipment]} />
+              <Row label="車椅子などの貸出" value={selected.equipment_rental ? 'あり' : 'なし'} />
               {selected.notes && <Row label="備考" value={selected.notes} />}
             </dl>
 
@@ -376,7 +376,7 @@ export default function PersonalReservations() {
                 }}
                 className="w-full mt-4 text-sm border border-teal-300 text-teal-600 bg-teal-50 hover:bg-teal-100 px-4 py-2 rounded-lg font-medium transition-colors"
               >
-                同じ内容で再申請する
+                同じ内容でもう一度申し込む
               </button>
             )}
 

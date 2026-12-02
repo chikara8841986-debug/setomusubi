@@ -11,6 +11,7 @@ import LineLinkCard from '../../components/LineLinkCard'
 const DAYS = ['日', '月', '火', '水', '木', '金', '土']
 
 type VehicleEquipmentField =
+  | 'accepts_ambulatory'
   | 'has_wheelchair'
   | 'has_reclining_wheelchair'
   | 'has_stretcher'
@@ -25,6 +26,7 @@ const VEHICLE_EQUIPMENT_FIELDS: Array<{
   label: string
   requires?: 'has_wheelchair' | 'has_reclining_wheelchair' | 'has_stretcher'
 }> = [
+  { field: 'accepts_ambulatory', label: '歩ける方（座席に座れる方）対応' },
   { field: 'has_wheelchair', label: '車椅子対応' },
   { field: 'has_reclining_wheelchair', label: 'リクライニング対応' },
   { field: 'has_stretcher', label: 'ストレッチャー対応' },
@@ -33,8 +35,17 @@ const VEHICLE_EQUIPMENT_FIELDS: Array<{
   { field: 'rental_stretcher', label: 'ストレッチャー貸出', requires: 'has_stretcher' },
 ]
 
+// 料金欄の書き方の見本。利用者が「総額の見当」をつけられるよう、目安の例を必ず含める。
+const PRICING_TEMPLATE = `【運賃】初乗り ○○円（○km まで）、以降 ○○m ごとに ○○円
+【迎車料】○○円
+【介助料】乗り降りの介助 ○○円／病院内の付き添い 30分 ○○円
+【車椅子などの貸出】車椅子 ○○円／リクライニング車椅子 ○○円
+【総額の目安】自宅から 5km 先の病院まで片道で、およそ ○,○○○円
+【お支払い方法】現金／クレジットカード／その他`
+
 const createEmptyVehicleForm = (): VehicleEditForm => ({
   name: '',
+  accepts_ambulatory: false,
   has_wheelchair: false,
   has_reclining_wheelchair: false,
   has_stretcher: false,
@@ -287,6 +298,7 @@ export default function BusinessProfile() {
     setEditingVehicleId(vehicle.id)
     setVehicleForm({
       name: vehicle.name,
+      accepts_ambulatory: vehicle.accepts_ambulatory,
       has_wheelchair: vehicle.has_wheelchair,
       has_reclining_wheelchair: vehicle.has_reclining_wheelchair,
       has_stretcher: vehicle.has_stretcher,
@@ -317,7 +329,7 @@ export default function BusinessProfile() {
   const handleSaveVehicle = async (vehicleId: string) => {
     const name = vehicleForm.name.trim()
     if (!name) {
-      showToast('Please enter a vehicle name', 'error')
+      showToast('車両名を入力してください', 'error')
       return
     }
 
@@ -326,6 +338,7 @@ export default function BusinessProfile() {
       .from('vehicles')
       .update({
         name,
+        accepts_ambulatory: vehicleForm.accepts_ambulatory,
         has_wheelchair: vehicleForm.has_wheelchair,
         has_reclining_wheelchair: vehicleForm.has_reclining_wheelchair,
         has_stretcher: vehicleForm.has_stretcher,
@@ -337,7 +350,7 @@ export default function BusinessProfile() {
     setSavingVehicleId(null)
 
     if (error) {
-      showToast('Failed to update vehicle', 'error')
+      showToast('車両情報を更新できませんでした。もう一度お試しください', 'error')
       return
     }
 
@@ -358,7 +371,8 @@ export default function BusinessProfile() {
   )
   const hasEquippedVehicle = useMemo(
     () => activeVehicles.some(
-      (vehicle) => vehicle.has_wheelchair || vehicle.has_reclining_wheelchair || vehicle.has_stretcher,
+      (vehicle) =>
+        vehicle.accepts_ambulatory || vehicle.has_wheelchair || vehicle.has_reclining_wheelchair || vehicle.has_stretcher,
     ),
     [activeVehicles],
   )
@@ -382,8 +396,8 @@ export default function BusinessProfile() {
       {
         key: 'equipment',
         done: hasEquippedVehicle,
-        label: '車両に対応機材を設定',
-        hint: '車椅子・リクライニング車椅子・ストレッチャーのいずれかを、車両ごとに設定してください',
+        label: '車両ごとに、乗せられる方を設定',
+        hint: '歩ける方・車椅子・リクライニング車椅子・ストレッチャーのうち、対応できるものを車両の「編集」から選んでください。選んだ乗り方でしか検索に出ません',
         href: null,
       },
       {
@@ -709,9 +723,38 @@ export default function BusinessProfile() {
             <label className="label">資格・特徴</label>
             <textarea className="input-base resize-none" rows={3} maxLength={2000} value={form.qualifications ?? ''} onChange={(e) => setForm((current) => ({ ...current, qualifications: e.target.value }))} />
           </div>
-          <div>
-            <label className="label">料金情報</label>
-            <textarea className="input-base resize-none" rows={3} maxLength={2000} value={form.pricing ?? ''} onChange={(e) => setForm((current) => ({ ...current, pricing: e.target.value }))} />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="label mb-0">料金情報</label>
+              {!(form.pricing ?? '').trim() && (
+                <button
+                  type="button"
+                  onClick={() => setForm((current) => ({ ...current, pricing: PRICING_TEMPLATE }))}
+                  className="text-xs font-medium text-teal-700 hover:underline"
+                >
+                  書き方の見本を入れる
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-slate-500">
+              利用者がいちばん知りたいのは「結局いくらかかるか」です。メーターの単価だけでなく、
+              <strong className="font-semibold text-slate-700">よくある移動の総額の目安</strong>も書いておくと、申し込みにつながりやすくなります。
+            </p>
+            <textarea
+              className="input-base resize-y"
+              rows={6}
+              maxLength={2000}
+              value={form.pricing ?? ''}
+              onChange={(e) => setForm((current) => ({ ...current, pricing: e.target.value }))}
+              placeholder={PRICING_TEMPLATE}
+            />
+            {(form.pricing ?? '').trim() ? (
+              <p className="text-xs text-slate-500">検索結果と事業所の詳細に、この内容がそのまま表示されます。</p>
+            ) : (
+              <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+                空欄のままだと、利用者の画面には<strong className="font-semibold">「料金は事業所にご確認ください」</strong>と表示されます。
+              </p>
+            )}
           </div>
         </div>
 
@@ -742,9 +785,14 @@ export default function BusinessProfile() {
               const isSaving = savingVehicleId === vehicle.id
               return (
                 <div key={vehicle.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-slate-800">{vehicle.name}</p>
-                    <p className="text-xs text-slate-400">occupied slot: {occupiedCount}件</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {VEHICLE_EQUIPMENT_FIELDS.filter((item) => !item.requires && vehicle[item.field])
+                        .map((item) => item.label.replace('対応', ''))
+                        .join('・') || <span className="text-amber-700">乗せられる方が未設定（検索に出ません）</span>}
+                    </p>
+                    <p className="text-xs text-slate-400">登録済みの予定: {occupiedCount}件</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button

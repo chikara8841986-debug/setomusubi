@@ -18,8 +18,9 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { jstHour, jstTodayStr } from '../../lib/jst'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
-import type { AvailabilitySlot, Business, Vehicle } from '../../types/database'
+import type { AvailabilitySlot, Business, Equipment, Vehicle } from '../../types/database'
 import { SERVICE_AREAS } from '../../lib/constants'
+import { EQUIPMENT_OPTIONS, vehicleSupports } from '../../lib/equipment'
 
 // 一般の方（ご利用者本人・ご家族）向けの検索・予約申請画面。
 // src/pages/msw/Search.tsx をベースにしているが、以下が異なる:
@@ -64,7 +65,7 @@ type BookingForm = {
   patientName: string
   patientAddress: string
   destination: string
-  equipment: 'wheelchair' | 'reclining_wheelchair' | 'stretcher'
+  equipment: Equipment
   equipmentRental: boolean
   notes: string
   companionCount: 0 | 1 | 2 | 3 | 4
@@ -75,7 +76,7 @@ type PrefillState = {
   patientName?: string
   patientAddress?: string
   destination?: string
-  equipment?: 'wheelchair' | 'reclining_wheelchair' | 'stretcher'
+  equipment?: Equipment
   equipmentRental?: boolean
   notes?: string
 }
@@ -91,14 +92,20 @@ type VehicleWithBusiness = Vehicle & {
   businesses: Business | null
 }
 
-const EQUIPMENT_OPTIONS = [
-  { value: 'wheelchair', label: '車椅子' },
-  { value: 'reclining_wheelchair', label: 'リクライニング車椅子' },
-  { value: 'stretcher', label: 'ストレッチャー' },
-] as const
-
 function mapsUrl(address: string) {
   return `https://maps.google.com/maps?q=${encodeURIComponent(address)}`
+}
+
+const CLOSED_DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'] as const
+
+function closedDaysLabel(days: number[] | null | undefined) {
+  if (!days || days.length === 0) return null
+  return [...days].sort((a, b) => a - b).map((d) => `${CLOSED_DAY_NAMES[d]}曜`).join('・')
+}
+
+function isClosedOn(days: number[] | null | undefined, dateStr: string) {
+  if (!days || days.length === 0) return false
+  return days.includes(getDay(parseISO(dateStr)))
 }
 
 function formatHours(start: string | null, end: string | null) {
@@ -109,6 +116,7 @@ function formatHours(start: string | null, end: string | null) {
 function hasVehicleCapability(
   vehicles: Vehicle[],
   field:
+    | 'accepts_ambulatory'
     | 'has_wheelchair'
     | 'has_reclining_wheelchair'
     | 'has_stretcher'
@@ -133,6 +141,18 @@ function addHour(time: string, hours = 1) {
 const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'] as const
 
 const HOUR_OPTIONS = Array.from({ length: 15 }, (_, index) => String(index + 7).padStart(2, '0'))
+
+// 「車を使う時間の目安」。介護タクシーを使ったことがない方は終わる時刻を決めにくいため、
+// よくある長さから選べるようにする（選ぶと終わる時刻が自動で入る。細かい調整も可能）。
+const DURATION_OPTIONS = [30, 60, 90, 120, 180, 240] as const
+const LATEST_END_MINUTES = 21 * 60 + 55
+
+function durationLabel(minutes: number) {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h === 0) return `${m}分`
+  return m === 0 ? `${h}時間` : `${h}時間${m}分`
+}
 const MINUTE_OPTIONS = Array.from({ length: 12 }, (_, index) => String(index * 5).padStart(2, '0'))
 
 export default function PersonalSearch() {
@@ -172,9 +192,9 @@ export default function PersonalSearch() {
     if (searchPrefill?.areas) return searchPrefill.areas
     try { return JSON.parse(sessionStorage.getItem(lsKey('areas')) ?? '[]') } catch { return [] }
   })
-  const [searchEquipment, setSearchEquipment] = useState<'wheelchair' | 'reclining_wheelchair' | 'stretcher'>(
+  const [searchEquipment, setSearchEquipment] = useState<Equipment>(
     (prefill?.equipment) ??
-    (sessionStorage.getItem(lsKey('equipment')) as 'wheelchair' | 'reclining_wheelchair' | 'stretcher' | null) ??
+    (sessionStorage.getItem(lsKey('equipment')) as Equipment | null) ??
     'wheelchair'
   )
   const [needFemale, setNeedFemale] = useState(false)
@@ -221,16 +241,27 @@ export default function PersonalSearch() {
     setEndTime(`${hour}:${minute}`)
   }
 
+  const setEndByMinutes = (totalMinutes: number) => {
+    const clamped = Math.min(totalMinutes, LATEST_END_MINUTES)
+    const h = Math.floor(clamped / 60)
+    const m = clamped % 60 - (clamped % 5)
+    syncEndTime(String(h).padStart(2, '0'), String(m).padStart(2, '0'))
+  }
+
+  const currentDuration = toMinutes(endTime) - toMinutes(startTime)
+
+  const applyDuration = (minutes: number) => {
+    setEndByMinutes(toMinutes(startTime) + minutes)
+  }
+
   const syncStartTime = (hour: string, minute: string) => {
     const newStartTime = `${hour}:${minute}`
+    // お迎えの時刻を変えても、選んでいた「使う時間」はそのまま保つ
+    const keepDuration = Math.max(currentDuration, 30)
     setStartHour(hour)
     setStartMinute(minute)
     setStartTime(newStartTime)
-
-    if (endTime <= newStartTime) {
-      const nextHour = String(Math.min(parseInt(hour, 10) + 1, 21)).padStart(2, '0')
-      syncEndTime(nextHour, minute)
-    }
+    setEndByMinutes(toMinutes(newStartTime) + keepDuration)
   }
 
   useEffect(() => {
@@ -250,7 +281,7 @@ export default function PersonalSearch() {
 
   const handleSearch = async () => {
     if (startTime >= endTime) {
-      setSearchError('終了時刻は開始時刻より後にしてください')
+      setSearchError('終わる時刻は、お迎えの時刻より後にしてください')
       return
     }
 
@@ -307,10 +338,7 @@ export default function PersonalSearch() {
       })()
       if (subStatus !== 'active' && subStatus !== 'trialing' && !isWithinPastDueGrace) continue
       if (areas.length > 0 && !areas.some(a => business.service_areas?.includes(a))) continue
-      const equipField = searchEquipment === 'wheelchair' ? 'has_wheelchair'
-        : searchEquipment === 'reclining_wheelchair' ? 'has_reclining_wheelchair'
-        : 'has_stretcher'
-      if (!vehicle[equipField]) continue
+      if (!vehicleSupports(vehicle, searchEquipment)) continue
       if (needFemale && !business.has_female_caregiver) continue
       if (needLongDistance && !business.long_distance) continue
       if (needSameDay && !business.same_day) continue
@@ -360,7 +388,7 @@ export default function PersonalSearch() {
   const handleShowConfirm = () => {
     if (!user || !selectedBusiness) return
     if (!form.patientName.trim()) { setSubmitError('ご利用される方のお名前を入力してください'); return }
-    if (!form.patientAddress.trim()) { setSubmitError('乗車地（ご住所）を入力してください'); return }
+    if (!form.patientAddress.trim()) { setSubmitError('お迎え場所を入力してください'); return }
     if (!form.destination.trim()) { setSubmitError('行き先を入力してください'); return }
     if (!form.callerPhone.trim()) { setSubmitError('電話番号を入力してください'); return }
     setSubmitError('')
@@ -375,14 +403,11 @@ export default function PersonalSearch() {
     setSubmitError('')
     sessionStorage.setItem(lsKey('equipment'), form.equipment)
 
-    const finalEquipField = form.equipment === 'wheelchair' ? 'has_wheelchair'
-      : form.equipment === 'reclining_wheelchair' ? 'has_reclining_wheelchair'
-      : 'has_stretcher'
     const vehicleId = selectedBusiness.availableVehicles
-      .find((v) => v.business_id === selectedBusiness.id && v[finalEquipField])?.id ?? null
+      .find((v) => v.business_id === selectedBusiness.id && vehicleSupports(v, form.equipment))?.id ?? null
 
     if (!vehicleId) {
-      setSubmitError('選択した機材に対応する空き車両が見つかりませんでした。お手数ですが再度検索してください。')
+      setSubmitError('選んだ乗り方に対応する空き車両が見つかりませんでした。お手数ですが、もう一度探してください。')
       setSubmitting(false)
       return
     }
@@ -397,7 +422,7 @@ export default function PersonalSearch() {
         .lt('start_time', endTime)
         .gt('end_time', startTime)
       if ((slotConflicts ?? 0) > 0) {
-        setSubmitError('この時間帯はすでに予約が入っています。お手数ですが再度検索してください。')
+        setSubmitError('この時間帯は、ほかの予約が先に入りました。お手数ですが、もう一度探してください。')
         setSubmitting(false)
         return
       }
@@ -406,12 +431,15 @@ export default function PersonalSearch() {
       .from('reservations')
       .select('*', { count: 'exact', head: true })
       .eq('business_id', selectedBusiness.id)
+      // 同じ車への重なりだけを見る。以前は事業所の全車両を対象にしていたため、
+      // 2台目が空いていても申し込めなかった。車両未設定の古い予約は念のため含める。
+      .or(`vehicle_id.eq.${vehicleId},vehicle_id.is.null`)
       .in('status', ['pending', 'confirmed'])
       .eq('reservation_date', date)
       .lt('start_time', endTime)
       .gt('end_time', startTime)
     if ((resConflicts ?? 0) > 0) {
-      setSubmitError('この時間帯はすでに予約申請が入っています。お手数ですが再度検索してください。')
+      setSubmitError('この時間帯は、ほかの予約が先に入りました。お手数ですが、もう一度探してください。')
       setSubmitting(false)
       return
     }
@@ -446,7 +474,7 @@ export default function PersonalSearch() {
       .single()
 
     if (reservationError) {
-      setSubmitError('申請に失敗しました。しばらくしてから再度お試しください。')
+      setSubmitError('送信できませんでした。少し時間をおいて、もう一度お試しください。')
       setSubmitting(false)
       return
     }
@@ -486,8 +514,8 @@ export default function PersonalSearch() {
       <div className="max-w-md mx-auto">
         <div className="card py-8">
           <div className="text-5xl mb-4 text-center">✓</div>
-          <h2 className="text-xl font-bold text-slate-800 mb-2 text-center">予約申請を送信しました</h2>
-          <p className="text-sm text-slate-500 mb-4 text-center">事業所からの確認連絡をお待ちください</p>
+          <h2 className="text-xl font-bold text-slate-800 mb-2 text-center">予約の申し込みを送りました</h2>
+          <p className="text-sm text-slate-500 mb-4 text-center">事業所からの返事をお待ちください</p>
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 space-y-1.5 text-sm">
             <div className="flex gap-3">
@@ -505,11 +533,21 @@ export default function PersonalSearch() {
               <span className="font-semibold text-slate-800">{confirmed.patientName}</span>
             </div>
             <div className="flex gap-3">
-              <span className="text-slate-500 w-20 flex-shrink-0">機材</span>
+              <span className="text-slate-500 w-20 flex-shrink-0">乗り方</span>
               <span className="font-semibold text-slate-800">
                 {EQUIPMENT_OPTIONS.find((option) => option.value === confirmed.equipment)?.label ?? confirmed.equipment}
               </span>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-3 mb-4 text-sm text-slate-700">
+            <p className="font-semibold text-slate-800 mb-1.5">このあとの流れ</p>
+            <ol className="list-decimal pl-5 space-y-1">
+              <li>事業所が内容を確認します。</li>
+              <li>引き受けてもらえると「予約確定」のお知らせが届きます。お受けできない場合も、お知らせが届きます。</li>
+              <li>乗る日の24時間前（当日の申し込みは3時間前）になっても返事がないときは、せとむすびからお知らせします。別の事業所も検討してください。</li>
+            </ol>
+            <p className="text-xs text-slate-500 mt-2">料金は事業所へ直接お支払いください。せとむすびの利用料はかかりません。</p>
           </div>
 
           {confirmed.cancelPhone && (
@@ -546,7 +584,7 @@ export default function PersonalSearch() {
               }}
               className="btn-primary flex-1"
             >
-              続けて申請する
+              続けて申し込む
             </button>
           </div>
         </div>
@@ -560,7 +598,7 @@ export default function PersonalSearch() {
         <div className="space-y-4">
           <div>
             <h1 className="text-xl font-bold text-slate-800">介護タクシー事業所を探す</h1>
-            <p className="text-sm text-slate-500 mt-1">日時と条件に合う介護タクシー事業所を探します</p>
+            <p className="text-sm text-slate-500 mt-1">乗る日・時刻と乗り方を選んで、空いている事業所を探します</p>
           </div>
 
           <div className="card space-y-3">
@@ -643,12 +681,13 @@ export default function PersonalSearch() {
             </div>
 
             {/* 時刻 */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="label">開始時刻</label>
+                <label className="label">お迎えの時刻</label>
                 <div className="flex items-center gap-1.5">
                   <select
                     className="input-base w-20"
+                    aria-label="お迎えの時"
                     value={startHour}
                     onChange={(e) => syncStartTime(e.target.value, startMinute)}
                   >
@@ -659,6 +698,7 @@ export default function PersonalSearch() {
                   <span className="text-sm text-slate-500">時</span>
                   <select
                     className="input-base w-20"
+                    aria-label="お迎えの分"
                     value={startMinute}
                     onChange={(e) => syncStartTime(startHour, e.target.value)}
                   >
@@ -671,10 +711,35 @@ export default function PersonalSearch() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="label">終了時刻</label>
+                <label className="label">車を使う時間の目安</label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {DURATION_OPTIONS.map((minutes) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      aria-pressed={currentDuration === minutes}
+                      onClick={() => applyDuration(minutes)}
+                      className={`py-2 rounded-lg border text-sm font-medium transition-colors ${
+                        currentDuration === minutes
+                          ? 'bg-teal-600 text-white border-teal-600'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
+                      }`}
+                    >
+                      {durationLabel(minutes)}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500">
+                  片道だけなら30分〜1時間ほどです。病院で待ってもらって帰りも乗る場合は、診察などにかかる時間も足してください。
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="label">終わる時刻（目安）</label>
                 <div className="flex items-center gap-1.5">
                   <select
                     className="input-base w-20"
+                    aria-label="終わる時"
                     value={endHour}
                     onChange={(e) => syncEndTime(e.target.value, endMinute)}
                   >
@@ -685,6 +750,7 @@ export default function PersonalSearch() {
                   <span className="text-sm text-slate-500">時</span>
                   <select
                     className="input-base w-20"
+                    aria-label="終わる分"
                     value={endMinute}
                     onChange={(e) => syncEndTime(endHour, e.target.value)}
                   >
@@ -694,13 +760,13 @@ export default function PersonalSearch() {
                   </select>
                   <span className="text-sm text-slate-500">分</span>
                 </div>
-                {hasEndTimeError && <p className="text-xs text-red-500 mt-1">終了時刻は開始時刻より後にしてください</p>}
+                {hasEndTimeError && <p className="text-xs text-red-500 mt-1">終わる時刻は、お迎えの時刻より後にしてください</p>}
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="label">対応エリア</label>
+                <label className="label">お迎え場所の市町</label>
                 <div className="flex items-center gap-2">
                   {areas.length > 0 && (
                     <button type="button" onClick={() => setAreas([])}
@@ -709,7 +775,7 @@ export default function PersonalSearch() {
                     </button>
                   )}
                   <span className="text-xs text-slate-400">
-                    {areas.length === 0 ? '未選択（全エリア）' : `${areas.length}件選択中`}
+                    {areas.length === 0 ? '未選択＝県内すべて' : `${areas.length}件選択中`}
                   </span>
                 </div>
               </div>
@@ -737,28 +803,32 @@ export default function PersonalSearch() {
             </div>
 
             <div>
-              <label className="label">使用機材 <span className="text-red-500">*</span></label>
-              <div className="grid grid-cols-3 gap-2">
+              <label className="label">乗り方 <span className="text-red-500">*</span></label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {EQUIPMENT_OPTIONS.map((option) => (
                   <button
                     key={option.value}
                     type="button"
+                    aria-pressed={searchEquipment === option.value}
                     onClick={() => setSearchEquipment(option.value)}
-                    className={`py-2 px-2 rounded-lg border text-sm font-medium transition-colors ${
+                    className={`py-2 px-3 rounded-lg border text-left transition-colors ${
                       searchEquipment === option.value
                         ? 'bg-teal-600 text-white border-teal-600'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
                     }`}
                   >
-                    {option.label}
+                    <span className="block text-sm font-semibold">{option.label}</span>
+                    <span className={`block text-xs mt-0.5 ${searchEquipment === option.value ? 'text-teal-50' : 'text-slate-500'}`}>
+                      {option.description}
+                    </span>
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-slate-400 mt-1">選択した機材に対応している車両が空いている事業所のみ表示されます</p>
+              <p className="text-xs text-slate-500 mt-1">選んだ乗り方に対応した車が空いている事業所だけを表示します</p>
             </div>
 
             <div>
-              <label className="label">その他のオプション</label>
+              <label className="label">そのほかの希望</label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm text-slate-700">
                 {[
                   { label: '女性介助者', checked: needFemale, onChange: setNeedFemale },
@@ -781,7 +851,7 @@ export default function PersonalSearch() {
             {searchError && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{searchError}</p>}
 
             <button type="button" className="btn-primary w-full py-3" onClick={handleSearch} disabled={searching}>
-              {searching ? '検索中...' : '空き事業所を検索する'}
+              {searching ? '探しています...' : '空いている事業所を探す'}
             </button>
           </div>
         </div>
@@ -791,7 +861,7 @@ export default function PersonalSearch() {
         <div className="space-y-4">
           <div>
             <button type="button" onClick={() => setStep(1)} className="text-teal-600 text-sm hover:underline">
-              ← 条件入力に戻る
+              ← 条件を変える
             </button>
             <h2 className="text-lg font-semibold text-slate-800 mt-1">検索結果</h2>
             <p className="text-sm text-slate-500">
@@ -804,7 +874,7 @@ export default function PersonalSearch() {
             <div className="card text-center py-10">
               <div className="text-4xl mb-3">🔍</div>
               <p className="text-slate-700 font-medium">条件に合う事業所は見つかりませんでした</p>
-              <p className="text-sm text-slate-500 mt-1">時間帯や条件を変更して再検索してください</p>
+              <p className="text-sm text-slate-500 mt-1">時刻・乗り方・地域を変えて、もう一度探してみてください</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -873,7 +943,14 @@ export default function PersonalSearch() {
                     )
                   )}
 
+                  {isClosedOn(business.closed_days, date) && (
+                    <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+                      この日は定休日です。受けてもらえない場合があります。
+                    </p>
+                  )}
+
                   <div className="flex flex-wrap gap-1">
+                    {hasVehicleCapability(business.availableVehicles, 'accepts_ambulatory') && <span className="badge-blue">歩ける方</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_wheelchair') && <span className="badge-blue">車椅子</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_reclining_wheelchair') && <span className="badge-blue">リクライニング</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_stretcher') && <span className="badge-blue">ストレッチャー</span>}
@@ -885,11 +962,10 @@ export default function PersonalSearch() {
                     {business.same_day && <span className="badge-gray">当日対応</span>}
                   </div>
 
-                  {business.pricing && (
-                    <p className="text-xs text-slate-600 whitespace-pre-wrap border-t pt-3">
-                      <span className="font-medium">料金:</span> {business.pricing}
-                    </p>
-                  )}
+                  <p className="text-xs text-slate-600 whitespace-pre-wrap border-t pt-3">
+                    <span className="font-medium">料金:</span>{' '}
+                    {business.pricing?.trim() ? business.pricing : <span className="text-slate-500">料金は事業所にご確認ください</span>}
+                  </p>
 
                   {!business.pricing && business.pr_text && (
                     <p className="text-xs text-slate-500 border-t pt-3 line-clamp-2">{business.pr_text}</p>
@@ -900,7 +976,7 @@ export default function PersonalSearch() {
                       詳細を見る
                     </button>
                     <button type="button" onClick={() => handleSelectBusiness(business)} className="btn-primary flex-1">
-                      この事業所に申請
+                      この事業所に申し込む
                     </button>
                   </div>
                 </div>
@@ -919,7 +995,7 @@ export default function PersonalSearch() {
           <div className="card">
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
-                <h2 className="text-base font-semibold text-slate-800">{selectedBusiness.name} に申請</h2>
+                <h2 className="text-base font-semibold text-slate-800">{selectedBusiness.name} に申し込む</h2>
                 <p className="text-xs text-slate-500 mt-1">
                   {fmtDate(date)} {startTime.slice(0, 5)}〜{endTime.slice(0, 5)}
                 </p>
@@ -950,7 +1026,7 @@ export default function PersonalSearch() {
               </div>
 
               <div>
-                <label className="label">乗車地（ご住所） <span className="text-red-500">*</span></label>
+                <label className="label">お迎え場所（ご住所など） <span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   className="input-base"
@@ -996,8 +1072,8 @@ export default function PersonalSearch() {
               </div>
 
               <div>
-                <label className="label">使用機材 <span className="text-red-500">*</span></label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="label">乗り方 <span className="text-red-500">*</span></label>
+                <div className="grid grid-cols-2 gap-2">
                   {EQUIPMENT_OPTIONS.map((option) => (
                     <div
                       key={option.value}
@@ -1012,10 +1088,10 @@ export default function PersonalSearch() {
                     </div>
                   ))}
                 </div>
-                <p className="text-xs text-slate-400 mt-1">
-                  検索条件から自動入力されています。この事業所の空き車両（{selectedBusiness.availableVehicles.length}台）に基づく条件のため変更できません。他の機材で申請する場合は
-                  <button type="button" onClick={() => setStep(1)} className="text-teal-600 hover:underline ml-0.5">条件を変えて再検索</button>
-                  してください。
+                <p className="text-xs text-slate-500 mt-1">
+                  探したときに選んだ乗り方です。変える場合は
+                  <button type="button" onClick={() => setStep(1)} className="text-teal-600 hover:underline mx-0.5">条件を変えて探し直す</button>
+                  から選び直してください。
                 </p>
               </div>
 
@@ -1026,11 +1102,11 @@ export default function PersonalSearch() {
                   onChange={(e) => setForm((current) => ({ ...current, equipmentRental: e.target.checked }))}
                   className="w-4 h-4 rounded"
                 />
-                <span className="text-sm text-slate-700">貸出が必要</span>
+                <span className="text-sm text-slate-700">車椅子などを事業所から借りたい</span>
               </label>
 
               <div>
-                <label className="label">同乗者</label>
+                <label className="label">一緒に乗る人（付き添い）</label>
                 <div className="flex gap-2">
                   {[
                     { value: 0, label: 'なし' },
@@ -1072,9 +1148,9 @@ export default function PersonalSearch() {
               {submitError && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{submitError}</p>}
 
               <button type="button" onClick={handleShowConfirm} className="btn-primary w-full text-base py-3" disabled={submitting}>
-                {submitting ? '申請中...' : '内容を確認して申請する →'}
+                {submitting ? '送信中...' : '内容を確認する →'}
               </button>
-              <p className="text-xs text-slate-500 text-center">事業所が内容を確認後、対応可否を連絡します</p>
+              <p className="text-xs text-slate-500 text-center">事業所が内容を見て、引き受けられるかどうかを連絡します</p>
 
               {showConfirm && (
                 <div
@@ -1101,11 +1177,11 @@ export default function PersonalSearch() {
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{form.patientName}</span>
                         </div>
                         <div className="flex gap-3 px-4 py-3">
-                          <span className="w-24 flex-shrink-0 text-slate-500">乗車地</span>
+                          <span className="w-24 flex-shrink-0 text-slate-500">お迎え場所</span>
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{form.patientAddress}</span>
                         </div>
                         <div className="flex gap-3 px-4 py-3">
-                          <span className="w-24 flex-shrink-0 text-slate-500">目的地</span>
+                          <span className="w-24 flex-shrink-0 text-slate-500">行き先</span>
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{form.destination}</span>
                         </div>
                         <div className="flex gap-3 px-4 py-3">
@@ -1113,15 +1189,15 @@ export default function PersonalSearch() {
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{form.callerPhone}</span>
                         </div>
                         <div className="flex gap-3 px-4 py-3">
-                          <span className="w-24 flex-shrink-0 text-slate-500">使用機材</span>
+                          <span className="w-24 flex-shrink-0 text-slate-500">乗り方</span>
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{equipmentLabel}</span>
                         </div>
                         <div className="flex gap-3 px-4 py-3">
-                          <span className="w-24 flex-shrink-0 text-slate-500">機材貸出</span>
+                          <span className="w-24 flex-shrink-0 text-slate-500">貸出</span>
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{form.equipmentRental ? 'あり' : 'なし'}</span>
                         </div>
                         <div className="flex gap-3 px-4 py-3">
-                          <span className="w-24 flex-shrink-0 text-slate-500">同乗者</span>
+                          <span className="w-24 flex-shrink-0 text-slate-500">付き添い</span>
                           <span className="min-w-0 flex-1 font-medium text-slate-800">{form.companionCount === 0 ? 'なし' : form.companionCount + '人'}</span>
                         </div>
                         <div className="flex gap-3 px-4 py-3">
@@ -1141,7 +1217,7 @@ export default function PersonalSearch() {
                           handleSubmitRequest()
                         }}
                       >
-                        確定して送信する
+                        この内容で申し込む
                       </button>
                       <button type="button" className="btn-secondary flex-1" onClick={() => setShowConfirm(false)}>
                         戻って修正する
@@ -1211,6 +1287,7 @@ export default function PersonalSearch() {
               </div>
 
               <div className="flex flex-wrap gap-1">
+                {hasVehicleCapability(previewBusiness.availableVehicles, 'accepts_ambulatory') && <span className="badge-blue">歩ける方</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_wheelchair') && <span className="badge-blue">車椅子</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_reclining_wheelchair') && <span className="badge-blue">リクライニング</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_stretcher') && <span className="badge-blue">ストレッチャー</span>}
@@ -1227,7 +1304,16 @@ export default function PersonalSearch() {
               </div>
 
               {previewBusiness.pr_text && <p className="text-sm text-slate-700 whitespace-pre-line">{previewBusiness.pr_text}</p>}
-              {previewBusiness.pricing && <p className="text-sm text-slate-700 whitespace-pre-wrap"><span className="text-slate-500 text-xs">料金: </span>{previewBusiness.pricing}</p>}
+              <p className="text-sm text-slate-700 whitespace-pre-wrap">
+                <span className="text-slate-500 text-xs">料金: </span>
+                {previewBusiness.pricing?.trim() ? previewBusiness.pricing : <span className="text-slate-500">料金は事業所にご確認ください</span>}
+              </p>
+              {closedDaysLabel(previewBusiness.closed_days) && (
+                <p className="text-sm text-slate-700">
+                  <span className="text-slate-500 text-xs">定休日: </span>
+                  {closedDaysLabel(previewBusiness.closed_days)}
+                </p>
+              )}
               {previewBusiness.qualifications && (
                 <p className="text-sm text-slate-700 whitespace-pre-wrap">
                   <span className="text-slate-500 text-xs">資格・特徴: </span>
@@ -1240,7 +1326,7 @@ export default function PersonalSearch() {
                   閉じる
                 </button>
                 <button type="button" onClick={() => { handleSelectBusiness(previewBusiness); setPreviewBusiness(null) }} className="btn-primary flex-1">
-                  この事業所に申請
+                  この事業所に申し込む
                 </button>
               </div>
             </div>

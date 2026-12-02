@@ -21,7 +21,7 @@ const NAV_MSW: NavItem[] = [
   { to: '/msw/businesses', label: '事業所一覧', icon: '🏢' },
   { to: '/msw/favorites', label: 'お気に入り', icon: '⭐' },
   { to: '/msw/contacts', label: '担当者管理', icon: '👤' },
-  { to: '/msw/profile', label: '病院情報', icon: '🏥' },
+  { to: '/msw/profile', label: '病院・施設の情報', icon: '🏥' },
 ]
 
 const NAV_PERSONAL: NavItem[] = [

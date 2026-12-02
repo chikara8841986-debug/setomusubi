@@ -18,8 +18,9 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { jstHour, jstTodayStr } from '../../lib/jst'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
-import type { AvailabilitySlot, Business, MswContact, Vehicle } from '../../types/database'
+import type { AvailabilitySlot, Business, Equipment, MswContact, Vehicle } from '../../types/database'
 import { SERVICE_AREAS } from '../../lib/constants'
+import { EQUIPMENT_OPTIONS, vehicleSupports } from '../../lib/equipment'
 
 function fmtDate(dateStr: string) {
   return format(parseISO(dateStr), 'M月d日（E）', { locale: ja })
@@ -61,7 +62,7 @@ type BookingForm = {
   patientName: string
   patientAddress: string
   destination: string
-  equipment: 'wheelchair' | 'reclining_wheelchair' | 'stretcher'
+  equipment: Equipment
   equipmentRental: boolean
   notes: string
   ward: string
@@ -73,7 +74,7 @@ type PrefillState = {
   patientName?: string
   patientAddress?: string
   destination?: string
-  equipment?: 'wheelchair' | 'reclining_wheelchair' | 'stretcher'
+  equipment?: Equipment
   equipmentRental?: boolean
   notes?: string
   contactName?: string
@@ -91,14 +92,20 @@ type VehicleWithBusiness = Vehicle & {
 }
 
 
-const EQUIPMENT_OPTIONS = [
-  { value: 'wheelchair', label: '車椅子' },
-  { value: 'reclining_wheelchair', label: 'リクライニング車椅子' },
-  { value: 'stretcher', label: 'ストレッチャー' },
-] as const
-
 function mapsUrl(address: string) {
   return `https://maps.google.com/maps?q=${encodeURIComponent(address)}`
+}
+
+const CLOSED_DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'] as const
+
+function closedDaysLabel(days: number[] | null | undefined) {
+  if (!days || days.length === 0) return null
+  return [...days].sort((a, b) => a - b).map((d) => `${CLOSED_DAY_NAMES[d]}曜`).join('・')
+}
+
+function isClosedOn(days: number[] | null | undefined, dateStr: string) {
+  if (!days || days.length === 0) return false
+  return days.includes(getDay(parseISO(dateStr)))
 }
 
 function formatHours(start: string | null, end: string | null) {
@@ -109,6 +116,7 @@ function formatHours(start: string | null, end: string | null) {
 function hasVehicleCapability(
   vehicles: Vehicle[],
   field:
+    | 'accepts_ambulatory'
     | 'has_wheelchair'
     | 'has_reclining_wheelchair'
     | 'has_stretcher'
@@ -170,9 +178,9 @@ export default function MswSearch() {
     if (searchPrefill?.areas) return searchPrefill.areas
     try { return JSON.parse(sessionStorage.getItem(lsKey('areas')) ?? '[]') } catch { return [] }
   })
-  const [searchEquipment, setSearchEquipment] = useState<'wheelchair' | 'reclining_wheelchair' | 'stretcher'>(
+  const [searchEquipment, setSearchEquipment] = useState<Equipment>(
     (prefill?.equipment) ??
-    (sessionStorage.getItem(lsKey('equipment')) as 'wheelchair' | 'reclining_wheelchair' | 'stretcher' | null) ??
+    (sessionStorage.getItem(lsKey('equipment')) as Equipment | null) ??
     'wheelchair'
   )
   const [needFemale, setNeedFemale] = useState(false)
@@ -369,10 +377,7 @@ export default function MswSearch() {
       if (subStatus !== 'active' && subStatus !== 'trialing' && !isWithinPastDueGrace) continue
       if (areas.length > 0 && !areas.some(a => business.service_areas?.includes(a))) continue
       // 使用機材に対応した車両のみを空き候補とする
-      const equipField = searchEquipment === 'wheelchair' ? 'has_wheelchair'
-        : searchEquipment === 'reclining_wheelchair' ? 'has_reclining_wheelchair'
-        : 'has_stretcher'
-      if (!vehicle[equipField]) continue
+      if (!vehicleSupports(vehicle, searchEquipment)) continue
       if (needFemale && !business.has_female_caregiver) continue
       if (needLongDistance && !business.long_distance) continue
       if (needSameDay && !business.same_day) continue
@@ -448,15 +453,12 @@ export default function MswSearch() {
     sessionStorage.setItem(lsKey('equipment'), form.equipment)
 
     // 最終的な機材選択に対応した車両を割り当てる
-    const finalEquipField = form.equipment === 'wheelchair' ? 'has_wheelchair'
-      : form.equipment === 'reclining_wheelchair' ? 'has_reclining_wheelchair'
-      : 'has_stretcher'
     const vehicleId = selectedBusiness.availableVehicles
-      .find((v) => v.business_id === selectedBusiness.id && v[finalEquipField])?.id ?? null
+      .find((v) => v.business_id === selectedBusiness.id && vehicleSupports(v, form.equipment))?.id ?? null
 
     // 検索時と異なる機材が選ばれ、対応車両が見つからない場合は車両なし予約を作らせない
     if (!vehicleId) {
-      setSubmitError('選択した機材に対応する空き車両が見つかりませんでした。お手数ですが再度検索してください。')
+      setSubmitError('選んだ乗り方に対応する空き車両が見つかりませんでした。お手数ですが、もう一度探してください。')
       setSubmitting(false)
       return
     }
@@ -482,6 +484,9 @@ export default function MswSearch() {
       .from('reservations')
       .select('*', { count: 'exact', head: true })
       .eq('business_id', selectedBusiness.id)
+      // 同じ車への重なりだけを見る。以前は事業所の全車両を対象にしていたため、
+      // 2台目が空いていても申し込めなかった。車両未設定の古い予約は念のため含める。
+      .or(`vehicle_id.eq.${vehicleId},vehicle_id.is.null`)
       .in('status', ['pending', 'confirmed'])
       .eq('reservation_date', date)
       .lt('start_time', endTime)
@@ -606,6 +611,16 @@ export default function MswSearch() {
               <span className="text-slate-500 w-16 flex-shrink-0">担当者</span>
               <span className="font-semibold text-slate-800">{confirmed.contactName}</span>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-3 mb-4 text-sm text-slate-700">
+            <p className="font-semibold text-slate-800 mb-1.5">このあとの流れ</p>
+            <ol className="list-decimal pl-5 space-y-1">
+              <li>事業所が内容を確認します。</li>
+              <li>引き受けてもらえると「予約確定」のお知らせが届きます。お受けできない場合も、お知らせが届きます。</li>
+              <li>乗る日の24時間前（当日の申し込みは3時間前）になっても返事がないときは、せとむすびからお知らせします。別の事業所も検討してください。</li>
+            </ol>
+            <p className="text-xs text-slate-500 mt-2">料金は事業所へ直接お支払いください。せとむすびの利用料はかかりません。</p>
           </div>
 
           {selectedBusiness && hospitalId && (
@@ -852,23 +867,27 @@ export default function MswSearch() {
 
             <div>
               <label className="label">使用機材 <span className="text-red-500">*</span></label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {EQUIPMENT_OPTIONS.map((option) => (
                   <button
                     key={option.value}
                     type="button"
+                    aria-pressed={searchEquipment === option.value}
                     onClick={() => setSearchEquipment(option.value)}
-                    className={`py-2 px-2 rounded-lg border text-sm font-medium transition-colors ${
+                    className={`py-2 px-3 rounded-lg border text-left transition-colors ${
                       searchEquipment === option.value
                         ? 'bg-teal-600 text-white border-teal-600'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-teal-300'
                     }`}
                   >
-                    {option.label}
+                    <span className="block text-sm font-semibold">{option.label}</span>
+                    <span className={`block text-xs mt-0.5 ${searchEquipment === option.value ? 'text-teal-50' : 'text-slate-500'}`}>
+                      {option.description}
+                    </span>
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-slate-400 mt-1">選択した機材に対応している車両が空いている事業所のみ表示されます</p>
+              <p className="text-xs text-slate-500 mt-1">選んだ乗り方に対応した車が空いている事業所だけを表示します</p>
             </div>
 
             <div>
@@ -1010,7 +1029,14 @@ export default function MswSearch() {
                     )
                   )}
 
+                  {isClosedOn(business.closed_days, date) && (
+                    <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+                      この日は定休日です。受けてもらえない場合があります。
+                    </p>
+                  )}
+
                   <div className="flex flex-wrap gap-1">
+                    {hasVehicleCapability(business.availableVehicles, 'accepts_ambulatory') && <span className="badge-blue">歩ける方</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_wheelchair') && <span className="badge-blue">車椅子</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_reclining_wheelchair') && <span className="badge-blue">リクライニング</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_stretcher') && <span className="badge-blue">ストレッチャー</span>}
@@ -1022,11 +1048,10 @@ export default function MswSearch() {
                     {business.same_day && <span className="badge-gray">当日対応</span>}
                   </div>
 
-                  {business.pricing && (
-                    <p className="text-xs text-slate-600 whitespace-pre-wrap border-t pt-3">
-                      <span className="font-medium">料金:</span> {business.pricing}
-                    </p>
-                  )}
+                  <p className="text-xs text-slate-600 whitespace-pre-wrap border-t pt-3">
+                    <span className="font-medium">料金:</span>{' '}
+                    {business.pricing?.trim() ? business.pricing : <span className="text-slate-500">料金は事業所にご確認ください</span>}
+                  </p>
 
                   {!business.pricing && business.pr_text && (
                     <p className="text-xs text-slate-500 border-t pt-3 line-clamp-2">{business.pr_text}</p>
@@ -1166,7 +1191,7 @@ export default function MswSearch() {
 
               <div>
                 <label className="label">使用機材 <span className="text-red-500">*</span></label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {EQUIPMENT_OPTIONS.map((option) => (
                     <div
                       key={option.value}
@@ -1410,6 +1435,7 @@ export default function MswSearch() {
               </div>
 
               <div className="flex flex-wrap gap-1">
+                {hasVehicleCapability(previewBusiness.availableVehicles, 'accepts_ambulatory') && <span className="badge-blue">歩ける方</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_wheelchair') && <span className="badge-blue">車椅子</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_reclining_wheelchair') && <span className="badge-blue">リクライニング</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_stretcher') && <span className="badge-blue">ストレッチャー</span>}
@@ -1426,7 +1452,16 @@ export default function MswSearch() {
               </div>
 
               {previewBusiness.pr_text && <p className="text-sm text-slate-700 whitespace-pre-line">{previewBusiness.pr_text}</p>}
-              {previewBusiness.pricing && <p className="text-sm text-slate-700 whitespace-pre-wrap"><span className="text-slate-500 text-xs">料金: </span>{previewBusiness.pricing}</p>}
+              <p className="text-sm text-slate-700 whitespace-pre-wrap">
+                <span className="text-slate-500 text-xs">料金: </span>
+                {previewBusiness.pricing?.trim() ? previewBusiness.pricing : <span className="text-slate-500">料金は事業所にご確認ください</span>}
+              </p>
+              {closedDaysLabel(previewBusiness.closed_days) && (
+                <p className="text-sm text-slate-700">
+                  <span className="text-slate-500 text-xs">定休日: </span>
+                  {closedDaysLabel(previewBusiness.closed_days)}
+                </p>
+              )}
               {previewBusiness.qualifications && (
                 <p className="text-sm text-slate-700 whitespace-pre-wrap">
                   <span className="text-slate-500 text-xs">資格・特徴: </span>

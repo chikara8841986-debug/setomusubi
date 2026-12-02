@@ -10,6 +10,7 @@ import { jstMonthStr } from '../../lib/jst'
 import { filterReservationsByMonth, sortReservationsNewestFirst } from '../../lib/reservationView'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
 import type { Reservation } from '../../types/database'
+import { EQUIPMENT_OPTIONS } from '../../lib/equipment'
 
 function mapsUrl(address: string) {
   return `https://maps.google.com/maps?q=${encodeURIComponent(address)}`
@@ -19,11 +20,10 @@ type ReservationWithBusiness = Reservation & {
   businesses: { name: string; cancel_phone: string | null } | null
 }
 
-const EQUIPMENT_LABELS: Record<string, string> = {
-  wheelchair: '車椅子',
-  reclining_wheelchair: 'リクライニング車椅子',
-  stretcher: 'ストレッチャー',
-}
+// 乗り方のラベルは src/lib/equipment.ts に一本化（「歩ける・杖」を含む）
+const EQUIPMENT_LABELS: Record<string, string> = Object.fromEntries(
+  EQUIPMENT_OPTIONS.map((o) => [o.value, o.label]),
+)
 
 const STATUS_MAP: Record<string, { cls: string; label: string }> = {
   pending:   { cls: 'badge-red',  label: '申請中' },

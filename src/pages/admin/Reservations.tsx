@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import { jstTodayStr, jstMonthStr, jstMonthLabel } from '../../lib/jst'
 import type { Reservation, ReservationStatus } from '../../types/database'
+import { EQUIPMENT_OPTIONS } from '../../lib/equipment'
 
 function mapsUrl(address: string) {
   return `https://maps.google.com/maps?q=${encodeURIComponent(address)}`
@@ -40,11 +41,10 @@ type ReservationFull = Reservation & {
   hospitals: { name: string } | null
 }
 
-const EQUIPMENT_LABELS: Record<string, string> = {
-  wheelchair: '車椅子',
-  reclining_wheelchair: 'リクライニング',
-  stretcher: 'ストレッチャー',
-}
+// 乗り方のラベルは src/lib/equipment.ts に一本化（「歩ける・杖」を含む）
+const EQUIPMENT_LABELS: Record<string, string> = Object.fromEntries(
+  EQUIPMENT_OPTIONS.map((o) => [o.value, o.label]),
+)
 
 function exportCSV(reservations: ReservationFull[]) {
   const header = ['予約日', '開始時間', '終了時間', '事業所名', '申込元', '担当者', '患者氏名', '乗車地', '目的地', '使用機材', '機材貸出', 'ステータス', '備考', '作成日時']

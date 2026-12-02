@@ -36,6 +36,7 @@ async function dispatch(userId: string, subject: string, text: string) {
 }
 
 const EQUIPMENT_LABELS: Record<string, string> = {
+  ambulatory: '歩ける・杖（座席に座る）',
   wheelchair: '車椅子',
   reclining_wheelchair: 'リクライニング車椅子',
   stretcher: 'ストレッチャー',

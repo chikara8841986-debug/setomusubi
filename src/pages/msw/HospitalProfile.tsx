@@ -56,7 +56,7 @@ export default function HospitalProfile() {
       showToast('保存に失敗しました', 'error')
     } else {
       setSavedSnapshot(snapshot())
-      showToast('病院情報を保存しました')
+      showToast('病院・施設の情報を保存しました')
     }
   }
 
@@ -78,7 +78,7 @@ export default function HospitalProfile() {
 
   return (
     <div>
-      <h1 className="text-xl font-bold text-slate-800 mb-1">病院情報</h1>
+      <h1 className="text-xl font-bold text-slate-800 mb-1">病院・施設の情報</h1>
       <p className="text-xs text-slate-400 mb-4">仮予約を申請すると、ここで入力した情報が事業所へ通知されます。正確に入力してください。</p>
 
       {isDirty ? (
@@ -100,7 +100,7 @@ export default function HospitalProfile() {
         </div>
       ) : name && address && phone ? (
         <div className="mb-4 bg-teal-50 border border-teal-200 rounded-xl px-4 py-2.5 text-xs text-teal-700 font-medium">
-          ✓ 病院情報がすべて設定されています
+          ✓ 病院・施設の情報がすべて設定されています
           <span className="block font-normal text-teal-600 mt-0.5">
             <Link to="/msw/search" className="underline hover:text-teal-800">空き事業所を検索</Link>して仮予約を申請できます
           </span>
@@ -110,12 +110,12 @@ export default function HospitalProfile() {
       <form id="hospital-profile-form" onSubmit={handleSubmit} className="space-y-4">
         <div className="card space-y-3">
           <div>
-            <label className="label">病院名 <span className="text-red-500">*</span></label>
+            <label className="label">病院・施設名 <span className="text-red-500">*</span></label>
             <input className="input-base" value={name} onChange={e => setName(e.target.value)} required maxLength={100} />
-            <p className="text-xs text-slate-400 mt-0.5">事業所の予約管理画面に「〇〇病院からの申請」と表示されます</p>
+            <p className="text-xs text-slate-400 mt-0.5">事業所の予約管理画面に「〇〇病院からの申請」のように表示されます</p>
           </div>
           <div>
-            <label className="label">病院住所</label>
+            <label className="label">所在地</label>
             <input className="input-base" value={address} onChange={e => setAddress(e.target.value)} maxLength={300} placeholder="香川県丸亀市〇〇町..." />
             <p className="text-xs text-slate-400 mt-0.5">事業所がルート確認や距離計算に使用します</p>
           </div>

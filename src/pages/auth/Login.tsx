@@ -52,7 +52,7 @@ export default function Login() {
 
   return (
     <div
-      className="min-h-screen relative flex items-center justify-center p-4"
+      className="min-h-screen relative flex items-center justify-center p-4 pb-16"
       style={{ backgroundImage: "url('/setomusubi-bg.jpg')", backgroundSize: 'cover', backgroundPosition: 'center' }}
     >
       {/* Blurred dark overlay */}
@@ -128,18 +128,15 @@ export default function Login() {
 
         {/* Register links */}
         <div className="mt-3 bg-white/75 backdrop-blur-md rounded-2xl px-5 py-4 space-y-2 text-center text-sm text-slate-700 shadow-sm">
-          <p>
-            はじめてご利用の方（新規登録）→{' '}
-            <Link to="/register/personal" className="text-teal-700 hover:text-teal-900 font-semibold transition-colors">
-              ご利用者登録
+          <p className="font-semibold text-slate-800">はじめて使う方</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Link to="/register" className="btn-primary text-center text-sm py-2.5 px-2 whitespace-nowrap">
+              無料で登録する
             </Link>
-          </p>
-          <p>
-            病院MSW・ケアマネ等の方（新規登録）→{' '}
-            <Link to="/register/msw" className="text-teal-700 hover:text-teal-900 font-semibold transition-colors">
-              専門職登録
+            <Link to="/start" className="btn-secondary text-center text-sm py-2.5 px-2 whitespace-nowrap">
+              はじめての方へ
             </Link>
-          </p>
+          </div>
           <p className="border-t border-slate-200 pt-2">
             <Link to="/manual" target="_blank" className="text-slate-500 hover:text-teal-700 transition-colors text-xs">
               📖 使い方ガイドを見る（PDF保存可）
@@ -154,7 +151,8 @@ export default function Login() {
         </div>
 
         {/* 事業者導線: 完全には消さず最下部に小さく1行だけ残す（ブックマーク済み事業者が迷子にならないように） */}
-        <p className="mt-3 text-center text-xs text-white/70">
+        {/* 右下のデモボタン(幅36px)と重ならないよう、左右に余白をとる */}
+        <p className="mt-3 px-12 text-center text-xs text-white/80">
           介護タクシー事業所の方は{' '}
           <Link to="/business/login" className="underline hover:text-white transition-colors">
             こちら（事業者ログイン）

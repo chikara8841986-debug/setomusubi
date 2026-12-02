@@ -9,7 +9,8 @@ import { MonthFilter } from '../../components/MonthFilter'
 import { isTodayJST, jstMonthStr, jstTodayStr } from '../../lib/jst'
 import { filterReservationsByMonth, sortReservationsNewestFirst } from '../../lib/reservationView'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
-import type { Reservation, Vehicle } from '../../types/database'
+import type { Equipment, Reservation, Vehicle } from '../../types/database'
+import { EQUIPMENT_OPTIONS } from '../../lib/equipment'
 
 function mapsUrl(address: string) {
   return `https://maps.google.com/maps?q=${encodeURIComponent(address)}`
@@ -49,11 +50,10 @@ const EMPTY_PHONE_FORM: PhoneForm = {
   vehicleId: '',
 }
 
-const EQUIPMENT_LABELS: Record<string, string> = {
-  wheelchair: '車椅子',
-  reclining_wheelchair: 'リクライニング車椅子',
-  stretcher: 'ストレッチャー',
-}
+// 乗り方のラベルは src/lib/equipment.ts に一本化（「歩ける・杖」を含む）
+const EQUIPMENT_LABELS: Record<string, string> = Object.fromEntries(
+  EQUIPMENT_OPTIONS.map((o) => [o.value, o.label]),
+)
 
 type Tab = 'pending' | 'today' | 'upcoming' | 'past'
 type ConfirmAction = 'reject' | 'complete' | null
@@ -285,7 +285,7 @@ export default function BusinessReservations() {
       p_patient_name: f.patientName,
       p_patient_address: f.patientAddress,
       p_destination: f.destination,
-      p_equipment: f.equipment as 'wheelchair' | 'reclining_wheelchair' | 'stretcher',
+      p_equipment: f.equipment as Equipment,
       p_equipment_rental: f.equipmentRental,
       p_notes: f.notes,
       p_vehicle_id: f.vehicleId,
@@ -678,8 +678,8 @@ export default function BusinessReservations() {
                   </button>
                 </dd>
               </div>
-              <Row label="使用機材" value={EQUIPMENT_LABELS[selected.equipment] ?? selected.equipment} />
-              <Row label="機材貸出" value={selected.equipment_rental ? 'あり' : 'なし'} />
+              <Row label="乗り方" value={EQUIPMENT_LABELS[selected.equipment] ?? selected.equipment} />
+              <Row label="車椅子などの貸出" value={selected.equipment_rental ? 'あり' : 'なし'} />
               {(selected.ward || selected.room_number) && (
                 <Row label="病棟・病室" value={[selected.ward, selected.room_number].filter(Boolean).join(' ')} />
               )}
@@ -854,13 +854,9 @@ export default function BusinessReservations() {
 
               {/* 機材 */}
               <div>
-                <label className="label">使用機材<span className="text-red-500 ml-0.5">*</span></label>
-                <div className="flex gap-2 flex-wrap">
-                  {[
-                    { value: 'wheelchair', label: '車椅子' },
-                    { value: 'reclining_wheelchair', label: 'リクライニング' },
-                    { value: 'stretcher', label: 'ストレッチャー' },
-                  ].map(opt => (
+                <label className="label">乗り方<span className="text-red-500 ml-0.5">*</span></label>
+                <div className="grid grid-cols-2 gap-2">
+                  {EQUIPMENT_OPTIONS.map(opt => (
                     <button key={opt.value} type="button"
                       onClick={() => setPhoneForm(f => ({ ...f, equipment: opt.value }))}
                       className={`flex-1 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
@@ -876,7 +872,7 @@ export default function BusinessReservations() {
                 <input type="checkbox" className="rounded border-slate-300 text-teal-600"
                   checked={phoneForm.equipmentRental}
                   onChange={e => setPhoneForm(f => ({ ...f, equipmentRental: e.target.checked }))} />
-                <span className="text-sm text-slate-700">機材貸出あり</span>
+                <span className="text-sm text-slate-700">車椅子などの貸出あり</span>
               </label>
 
               {/* 備考 */}

@@ -1,7 +1,93 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { EQUIPMENT_OPTIONS } from '../lib/equipment'
 
 const today = new Date()
 const dateLabel = `${today.getFullYear()}年${today.getMonth() + 1}月`
+
+// 使い方ガイド（印刷・PDF保存にも対応）。
+// 文章の基準: 高校生が読んで内容をつかめること。画面の表記・実際の動きと食い違うことは書かない。
+// 画面のボタン名や状態名を変えたら、ここも合わせて直すこと。
+
+type Step = { title: string; desc: string }
+
+function StepList({ steps, tone }: { steps: Step[]; tone: 'teal' | 'sky' | 'violet' }) {
+  const badge = {
+    teal: 'bg-teal-100 text-teal-700',
+    sky: 'bg-sky-100 text-sky-700',
+    violet: 'bg-violet-100 text-violet-700',
+  }[tone]
+  return (
+    <ol className="space-y-3">
+      {steps.map(({ title, desc }, i) => (
+        <li key={title} className="flex gap-3">
+          <span className={`w-6 h-6 rounded-full text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5 ${badge}`}>{i + 1}</span>
+          <div>
+            <p className="text-sm font-semibold text-slate-800">{title}</p>
+            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{desc}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function SubHeading({ num, children, tone }: { num: string; children: ReactNode; tone: 'teal' | 'sky' | 'violet' }) {
+  const bg = { teal: 'bg-teal-600', sky: 'bg-sky-600', violet: 'bg-violet-600' }[tone]
+  return (
+    <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+      <span className={`w-7 h-7 rounded-full text-white text-xs flex items-center justify-center font-bold flex-shrink-0 ${bg}`}>{num}</span>
+      {children}
+    </h3>
+  )
+}
+
+const FAQ: Array<{ q: string; a: string }> = [
+  {
+    q: '利用料はかかりますか？',
+    a: 'ご本人・ご家族、病院・施設の方は、せとむすびの利用料はかかりません。介護タクシーの運賃は、事業所へ直接お支払いください。',
+  },
+  {
+    q: '運賃はいくらですか？',
+    a: '事業所ごとに違います。検索結果や事業所の詳細の「料金」欄をご覧ください。「料金は事業所にご確認ください」と出ている事業所は、料金を登録していないので、事業所へ直接お問い合わせください。',
+  },
+  {
+    q: '介護保険は使えますか？',
+    a: '使える条件は人によって違います。担当のケアマネジャーか、事業所にご確認ください。',
+  },
+  {
+    q: '申し込んだのに、事業所から返事がありません',
+    a: '乗る日の24時間前（当日の申し込みは3時間前）になっても返事がないときは、せとむすびからお知らせします。急ぐ場合は、予約の詳細に表示されている事業所の電話番号へ直接ご連絡ください。',
+  },
+  {
+    q: '乗り方がどれにあたるか分かりません',
+    a: 'ふだん外出するときの姿勢に近いものを選んでください。申し込みの備考欄に、体の様子や心配なことを書いておくと、事業所が準備しやすくなります。',
+  },
+  {
+    q: '登録したのにログインできません',
+    a: 'ご本人・ご家族、病院・施設の方は、登録したときに届いた確認メールのリンクを押してください。事業所の方は、管理者の承認が済むまでログインできません。承認されるとメールが届きます。',
+  },
+  {
+    q: 'お知らせのメールが届きません',
+    a: '迷惑メールのフォルダをご確認ください。登録したメールアドレスが正しいかどうかは、マイページ（病院・施設の方は「病院・施設の情報」、事業所の方は「設定」）で確かめられます。',
+  },
+  {
+    q: '確定した予約をキャンセルしたい',
+    a: '予約一覧から予約を開き、「キャンセル」を押してください。事業所へ自動でお知らせが届きます。乗る日が近い場合は、念のため事業所へ電話もしてください。',
+  },
+  {
+    q: 'パスワードを忘れました',
+    a: 'ログイン画面の「パスワードを忘れた方」から、再設定用のメールを送れます。登録したメールアドレスを入力してください。',
+  },
+  {
+    q: '対応している地域はどこですか？',
+    a: '香川県の全17市町です。事業所ごとに対応する地域は違うので、検索のときに「お迎え場所の市町」を選ぶと、その地域に対応する事業所だけが表示されます。',
+  },
+  {
+    q: '（事業所）空いているのに検索に出てきません',
+    a: 'せとむすびでは「空いている時間」ではなく、「車が使えない時間（稼働ブロック）」を登録します。登録していない時間は、自動で空きとして検索に出ます。出てこない場合は「設定」ページの「検索に表示されるための条件」を確認してください（ご利用プランの登録、車両ごとの乗せられる方の設定、対応エリア、管理者の承認）。',
+  },
+]
 
 export default function Manual() {
   const handlePrint = () => window.print()
@@ -28,28 +114,25 @@ export default function Manual() {
 
       <div className="manual-root">
         {/* Print button (screen only) */}
-        <div className="no-print flex items-center justify-between mb-6 bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-sm">
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 mb-6 bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-sm">
           <div className="flex items-center gap-3">
-            <Link to="/login" className="text-sm text-teal-700 hover:underline">← ログインページへ</Link>
+            <Link to="/start" className="text-sm text-teal-700 hover:underline">← はじめての方へ</Link>
             <span className="text-slate-300">|</span>
-            <Link to="/demo" className="text-sm text-teal-700 hover:underline">⚡ デモを試す</Link>
+            <Link to="/login" className="text-sm text-teal-700 hover:underline">ログイン</Link>
           </div>
           <button
             onClick={handlePrint}
             className="flex items-center gap-2 bg-teal-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-teal-700 transition-colors shadow-sm"
           >
-            📄 PDFとして保存
+            PDFとして保存
           </button>
         </div>
 
         {/* ===== Cover ===== */}
         <div className="text-center py-10 mb-8 bg-gradient-to-br from-teal-50 to-sky-50 rounded-2xl border border-teal-100">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center shadow-lg text-white text-3xl font-black mx-auto mb-4">
-            瀬
-          </div>
           <h1 className="text-3xl font-black text-teal-800 tracking-wide mb-2">せとむすび</h1>
-          <p className="text-teal-600 font-semibold text-lg mb-1">介護タクシー仮予約プラットフォーム</p>
-          <p className="text-slate-500 text-sm">利用ガイド　{dateLabel}版</p>
+          <p className="text-teal-700 font-semibold text-lg mb-1">香川県の介護タクシー予約サービス</p>
+          <p className="text-slate-500 text-sm">使い方ガイド　{dateLabel}版</p>
         </div>
 
         {/* ===== TOC ===== */}
@@ -58,11 +141,12 @@ export default function Manual() {
           <ol className="space-y-1 text-sm text-teal-700">
             {[
               'せとむすびとは',
-              'MSW（医療ソーシャルワーカー）向け使い方',
-              '介護タクシー事業所向け使い方',
-              'よくある質問（FAQ）',
+              'ご本人・ご家族の方の使い方',
+              '病院・施設で働く方（SW・ケアマネなど）の使い方',
+              '介護タクシー事業所の使い方',
+              'よくある質問',
             ].map((item, i) => (
-              <li key={i}><span className="font-semibold">{i + 1}.</span> {item}</li>
+              <li key={item}><span className="font-semibold">{i + 1}.</span> {item}</li>
             ))}
           </ol>
         </div>
@@ -72,359 +156,209 @@ export default function Manual() {
           <h2 className="text-xl font-black text-teal-800 border-b-2 border-teal-200 pb-2 mb-5">
             1. せとむすびとは
           </h2>
-          <p className="text-slate-700 mb-4">
-            <strong>せとむすび</strong>は、香川県の<strong>介護タクシー事業所</strong>と、<strong>病院のMSW（医療ソーシャルワーカー）・ケアマネジャー等の専門職</strong>、
-            そして<strong>ご利用者ご本人・ご家族</strong>をつなぐ仮予約プラットフォームです。
-            これまで電話でやり取りしていた介護タクシーの手配を、スマートフォン・PCからいつでも効率よく行えます。
-            ご利用者ご本人・ご家族の方は、ログイン画面の「ご利用者登録」から直接アカウントを作成し、検索・予約申請ができます。
+          <p className="text-slate-700 mb-4 leading-relaxed">
+            <strong>せとむすび</strong>は、香川県の<strong>介護タクシー事業所</strong>と、介護タクシーを使いたい
+            <strong>ご本人・ご家族</strong>、<strong>病院・施設で働く方（SW・ケアマネジャーなど）</strong>をつなぐ予約サービスです。
+            乗りたい日時に車が空いている事業所を、香川県内からまとめて探して申し込めます。
           </p>
 
-          <div className="grid grid-cols-1 gap-4 mb-6" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-            <div className="bg-sky-50 border border-sky-200 rounded-xl p-4">
-              <p className="text-sky-800 font-bold text-sm mb-2">🏥 MSW（病院）にとってのメリット</p>
-              <ul className="text-xs text-sky-700 space-y-1 list-disc list-inside">
-                <li>事業所の空き枠をリアルタイムで確認</li>
-                <li>電話なしで仮予約を申請できる</li>
-                <li>承認・却下の結果が通知で届く</li>
-                <li>予約履歴を一元管理</li>
-              </ul>
-            </div>
-            <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
-              <p className="text-teal-800 font-bold text-sm mb-2">🚐 事業所にとってのメリット</p>
-              <ul className="text-xs text-teal-700 space-y-1 list-disc list-inside">
-                <li>仮予約申請が構造化された形で届く</li>
-                <li>ワンクリックで承認・却下できる</li>
-                <li>患者情報・地図URLがすぐ確認できる</li>
-                <li>空き枠管理をカレンダーで行える</li>
-              </ul>
-            </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4 text-sm text-slate-700">
+            <p className="font-bold text-slate-800 mb-2">乗り方は4つから選びます</p>
+            <dl className="space-y-1.5">
+              {EQUIPMENT_OPTIONS.map((o) => (
+                <div key={o.value} className="flex gap-2">
+                  <dt className="font-semibold w-40 flex-shrink-0">{o.label}</dt>
+                  <dd className="text-slate-600">{o.description}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-            <p className="font-bold mb-1">⚠️ ご注意</p>
-            <p>せとむすびは<strong>仮予約</strong>システムです。事業所が承認するまで予約は確定しません。急ぎの場合は電話での直接確認をあわせてお使いください。</p>
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
+            <p className="font-bold mb-1">ご注意</p>
+            <p className="leading-relaxed">
+              申し込んだだけでは、予約はまだ確定していません。<strong>事業所が引き受けた時点で確定</strong>します。
+              当日の急な予約など急ぐときは、事業所へ直接電話するほうが早く決まる場合があります。
+            </p>
           </div>
         </section>
 
-        {/* ===== Section 2: MSW ===== */}
+        {/* ===== Section 2: Personal ===== */}
+        <section className="mb-10 page-break">
+          <h2 className="text-xl font-black text-violet-800 border-b-2 border-violet-200 pb-2 mb-5">
+            2. ご本人・ご家族の方の使い方
+          </h2>
+
+          <div className="mb-6">
+            <SubHeading num="2.1" tone="violet">登録する（無料）</SubHeading>
+            <StepList tone="violet" steps={[
+              { title: '「新規登録」を押す', desc: 'せとむすびのトップページか、ログイン画面の「無料で登録する」を押し、「ご本人・ご家族」を選びます。' },
+              { title: 'お名前・電話番号・メールアドレスを入れる', desc: '電話番号は、事業所が予約の確認で電話をかける番号です。つながりやすい番号を入れてください。' },
+              { title: '確認メールのリンクを押す', desc: '登録したメールアドレスに確認メールが届きます。メールの中のリンクを押すと、登録が完了します。' },
+            ]} />
+          </div>
+
+          <div className="mb-6">
+            <SubHeading num="2.2" tone="violet">空いている事業所を探して申し込む</SubHeading>
+            <StepList tone="violet" steps={[
+              { title: '乗る日と、お迎えの時刻を選ぶ', desc: '「車を使う時間の目安」も選びます。片道だけなら30分〜1時間ほど。病院で待ってもらって帰りも乗る場合は、診察などにかかる時間も足してください。' },
+              { title: '乗り方とお迎え場所の市町を選ぶ', desc: '乗り方（歩ける・車椅子など）を選ぶと、それに対応した車が空いている事業所だけが表示されます。市町を選ばなければ、香川県内すべてから探します。' },
+              { title: '事業所を選ぶ', desc: '料金・対応内容・定休日などを見比べて「この事業所に申し込む」を押します。' },
+              { title: 'お迎え場所と行き先を入れて申し込む', desc: '確認画面で内容を見直してから「この内容で申し込む」を押します。' },
+            ]} />
+          </div>
+
+          <div className="mb-6">
+            <SubHeading num="2.3" tone="violet">申し込んだあと</SubHeading>
+            <div className="card space-y-2 text-sm">
+              <div className="flex gap-2"><span className="badge-red flex-shrink-0">返事待ち</span><p className="text-xs text-slate-600">事業所がまだ確認していません。乗る日の24時間前（当日の申し込みは3時間前）になっても返事がないときは、せとむすびからお知らせします。</p></div>
+              <div className="flex gap-2"><span className="badge-blue flex-shrink-0">予約確定</span><p className="text-xs text-slate-600">事業所が引き受けました。キャンセルする場合は、早めに予約一覧から行ってください。</p></div>
+              <div className="flex gap-2"><span className="badge-gray flex-shrink-0">お断り</span><p className="text-xs text-slate-600">事業所の都合でお受けできませんでした。予約の詳細から、別の事業所を探せます。</p></div>
+              <div className="flex gap-2"><span className="badge-green flex-shrink-0">完了</span><p className="text-xs text-slate-600">送迎が終わった予約です。「同じ内容でもう一度申し込む」を使うと、入力の手間が省けます。</p></div>
+            </div>
+          </div>
+        </section>
+
+        {/* ===== Section 3: Professionals ===== */}
         <section className="mb-10 page-break">
           <h2 className="text-xl font-black text-sky-800 border-b-2 border-sky-200 pb-2 mb-5">
-            2. MSW（医療ソーシャルワーカー）向け使い方
+            3. 病院・施設で働く方（SW・ケアマネなど）の使い方
           </h2>
 
-          {/* 2.1 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">2.1</span>
-              アカウント登録
-            </h3>
-            <ol className="space-y-3">
-              {[
-                { step: 1, title: 'MSW登録ページを開く', desc: 'ログインページの「MSW登録」リンクからアカウント登録ページへ進みます。' },
-                { step: 2, title: 'メールアドレス・パスワードを入力', desc: '勤務先の病院メールアドレスと8文字以上のパスワードを設定してください。' },
-                { step: 3, title: '病院情報を入力', desc: '病院名（必須）・住所・代表電話番号を入力します。住所は事業所がルート確認に使用します。' },
-                { step: 4, title: '確認メールを確認', desc: '登録したメールアドレスに確認メールが届きます。メール内のリンクをクリックするとログインできます。' },
-              ].map(({ step, title, desc }) => (
-                <li key={step} className="flex gap-3">
-                  <span className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5">{step}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <SubHeading num="3.1" tone="sky">登録する（無料）</SubHeading>
+            <StepList tone="sky" steps={[
+              { title: '「新規登録」から「病院・施設で働く方」を選ぶ', desc: '職場の名前で登録します。担当者が替わっても、同じ職場のアカウントで予約を引き継げます。' },
+              { title: 'メールアドレスとパスワードを決める', desc: '職場で共有できるメールアドレスがおすすめです。パスワードは8文字以上です。' },
+              { title: '病院・施設の情報を入れる', desc: '病院・施設名（必須）・所在地・代表電話番号を入れます。予約を申し込むと、この情報が事業所へ伝わります。' },
+              { title: '確認メールのリンクを押す', desc: 'メールの中のリンクを押すと、登録が完了します。' },
+            ]} />
           </div>
 
-          {/* 2.2 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">2.2</span>
-              はじめにやること（初回設定）
-            </h3>
+            <SubHeading num="3.2" tone="sky">はじめにやること</SubHeading>
             <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 space-y-3 text-sm">
-              <div className="flex gap-3">
-                <span className="text-sky-600 font-bold flex-shrink-0">①</span>
-                <div>
-                  <p className="font-semibold text-slate-800">病院情報を確認・更新する</p>
-                  <p className="text-xs text-slate-500">「病院情報」ページで登録時の情報が正しいか確認します。ここで入力した病院名・住所・電話番号が仮予約申請時に事業所へ通知されます。</p>
-                </div>
+              <div>
+                <p className="font-semibold text-slate-800">① 病院・施設の情報を確かめる</p>
+                <p className="text-xs text-slate-600">「病院・施設の情報」ページで、登録した内容が正しいか確認します。</p>
               </div>
-              <div className="flex gap-3">
-                <span className="text-sky-600 font-bold flex-shrink-0">②</span>
-                <div>
-                  <p className="font-semibold text-slate-800">担当者を登録する</p>
-                  <p className="text-xs text-slate-500">「担当者」ページで、仮予約申請を行うスタッフの名前を登録します。申請時に「担当者」として選択でき、事業所へも通知されます。複数名登録できます。</p>
-                </div>
+              <div>
+                <p className="font-semibold text-slate-800">② 担当者を登録する</p>
+                <p className="text-xs text-slate-600">「担当者管理」ページで、申し込みをするスタッフの名前を登録します。申し込みのときに担当者を選ぶと、事業所にも伝わります。何人でも登録できます。</p>
               </div>
             </div>
           </div>
 
-          {/* 2.3 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">2.3</span>
-              事業所を検索して仮予約を申請する
-            </h3>
-            <ol className="space-y-3">
-              {[
-                {
-                  step: 1,
-                  title: '「予約する」ページを開く',
-                  desc: '上部ナビの「🔍 予約する」をタップします。',
-                },
-                {
-                  step: 2,
-                  title: '希望条件を入力する',
-                  desc: '希望日・開始時間・終了時間・使用機材（車椅子 / リクライニング車椅子 / ストレッチャー）・患者の乗車エリアを入力して「検索」を押します。',
-                },
-                {
-                  step: 3,
-                  title: '空き枠のある事業所を選ぶ',
-                  desc: '検索結果に表示された事業所の空き枠カードをタップします。事業所名・電話番号・対応機材・住所が表示されます。',
-                },
-                {
-                  step: 4,
-                  title: '患者情報を入力して申請する',
-                  desc: '担当者・患者氏名・乗車地（患者住所）・目的地・機材貸出の有無・備考を入力して「仮予約を申請する」を押します。',
-                },
-                {
-                  step: 5,
-                  title: '結果を待つ',
-                  desc: '申請が完了すると「予約履歴」の「進行中」タブに「申請中」として表示されます。事業所が承認すると「確定」に変わり、メール通知が届きます。',
-                },
-              ].map(({ step, title, desc }) => (
-                <li key={step} className="flex gap-3">
-                  <span className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5">{step}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <SubHeading num="3.3" tone="sky">事業所を探して申し込む</SubHeading>
+            <StepList tone="sky" steps={[
+              { title: '「空き検索」を開く', desc: '画面上のメニューから「空き検索」を押します。' },
+              { title: '条件を入れて探す', desc: '日付・開始と終了の時刻・乗り方・お迎え場所の市町を選んで探します。' },
+              { title: '事業所を選んで申し込む', desc: '担当者・ご利用者のお名前・お迎え場所・行き先などを入れ、確認画面で見直してから送ります。' },
+              { title: '返事を待つ', desc: '「予約一覧」の「進行中」に「申請中」として表示されます。事業所が引き受けると「確定」に変わり、お知らせが届きます。' },
+            ]} />
           </div>
 
-          {/* 2.4 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">2.4</span>
-              予約状況の確認とキャンセル
-            </h3>
+            <SubHeading num="3.4" tone="sky">予約の状態</SubHeading>
             <div className="card space-y-2 text-sm">
-              <div className="flex gap-2">
-                <span className="badge-red flex-shrink-0">申請中</span>
-                <p className="text-xs text-slate-600">事業所が未確認。12時間以上経過しても変わらない場合は直接電話を推奨します。</p>
-              </div>
-              <div className="flex gap-2">
-                <span className="badge-blue flex-shrink-0">確定</span>
-                <p className="text-xs text-slate-600">事業所が承認済み。予約は確定しています。キャンセルの場合は早めに実施してください。</p>
-              </div>
-              <div className="flex gap-2">
-                <span className="badge-gray flex-shrink-0">却下</span>
-                <p className="text-xs text-slate-600">定員満了等で対応不可。詳細画面の「別の事業所を探して申請する」ボタンで再申請できます。</p>
-              </div>
-              <div className="flex gap-2">
-                <span className="badge-green flex-shrink-0">完了</span>
-                <p className="text-xs text-slate-600">移送が完了した予約。「同じ内容で再申請する」ボタンも利用できます。</p>
-              </div>
+              <div className="flex gap-2"><span className="badge-red flex-shrink-0">申請中</span><p className="text-xs text-slate-600">事業所がまだ確認していません。乗る日の24時間前（当日の申し込みは3時間前）になっても返事がないときは、お知らせが届きます。</p></div>
+              <div className="flex gap-2"><span className="badge-blue flex-shrink-0">確定</span><p className="text-xs text-slate-600">事業所が引き受けました。</p></div>
+              <div className="flex gap-2"><span className="badge-gray flex-shrink-0">非承認</span><p className="text-xs text-slate-600">事業所が今回はお受けできませんでした。詳細から別の事業所を探せます。</p></div>
+              <div className="flex gap-2"><span className="badge-green flex-shrink-0">完了</span><p className="text-xs text-slate-600">送迎が終わった予約です。同じ内容でもう一度申し込めます。</p></div>
             </div>
-          </div>
-
-          {/* 2.5 */}
-          <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">2.5</span>
-              お気に入り機能と事業所一覧
-            </h3>
-            <ul className="space-y-2 text-sm">
-              <li className="flex gap-2"><span className="text-amber-500">⭐</span><p className="text-slate-700">「事業所一覧」ページの <strong>☆ マーク</strong> をタップするとお気に入り登録できます。</p></li>
-              <li className="flex gap-2"><span>📋</span><p className="text-slate-700">「お気に入り」ページでは登録事業所をまとめて確認し、<strong>「空き確認」ボタン</strong>で希望日時に空きがある事業所を一覧表示できます。</p></li>
-              <li className="flex gap-2"><span>📞</span><p className="text-slate-700">事業所に登録された電話番号をタップすると直接電話できます（急ぎの場合など）。</p></li>
-            </ul>
-          </div>
-
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800 mt-4">
-            <p className="font-bold mb-1">💡 ヒント</p>
-            <ul className="space-y-1 list-disc list-inside">
-              <li>申請後に却下された場合、同じ内容で別の事業所に申請しなおせます。</li>
-              <li>患者が同一でよく使う事業所がある場合はお気に入り登録をご活用ください。</li>
-            </ul>
+            <p className="text-xs text-slate-600 mt-3">よく使う事業所は「事業所一覧」の☆で「お気に入り」に登録できます。「お気に入り」ページでは、登録した事業所の空きをまとめて確かめられます。</p>
           </div>
         </section>
 
-        {/* ===== Section 3: Business ===== */}
+        {/* ===== Section 4: Business ===== */}
         <section className="mb-10 page-break">
           <h2 className="text-xl font-black text-teal-800 border-b-2 border-teal-200 pb-2 mb-5">
-            3. 介護タクシー事業所向け使い方
+            4. 介護タクシー事業所の使い方
           </h2>
 
-          {/* 3.1 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-teal-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">3.1</span>
-              アカウント登録（要管理者承認）
-            </h3>
-            <ol className="space-y-3">
-              {[
-                { step: 1, title: '事業所登録ページを開く', desc: 'ログインページの「事業所登録」リンクから登録ページへ進みます。' },
-                { step: 2, title: 'メールアドレス・パスワードを入力', desc: '事業所用のメールアドレスと8文字以上のパスワードを設定します。' },
-                { step: 3, title: '事業所名・電話番号を入力', desc: '事業所名（必須）と電話番号を入力して登録を完了します。' },
-                { step: 4, title: '管理者の承認を待つ', desc: '登録後、管理者が承認するまでサービスをご利用いただけません。承認されると通知メールが届きます。通常1〜2営業日以内に承認されます。' },
-              ].map(({ step, title, desc }) => (
-                <li key={step} className="flex gap-3">
-                  <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5">{step}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <SubHeading num="4.1" tone="teal">登録する（管理者の承認が必要）</SubHeading>
+            <StepList tone="teal" steps={[
+              { title: '事業所の登録ページを開く', desc: 'トップページ下の「事業所の登録」から進みます。' },
+              { title: 'メールアドレス・パスワード・事業所名・電話番号を入れる', desc: 'パスワードは8文字以上です。' },
+              { title: '管理者の承認を待つ', desc: '管理者が内容を確認して承認します。承認されると、登録したメールアドレスにお知らせが届きます。' },
+            ]} />
           </div>
 
-          {/* 3.2 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-teal-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">3.2</span>
-              はじめにやること（初回設定）
-            </h3>
+            <SubHeading num="4.2" tone="teal">はじめにやること</SubHeading>
             <div className="bg-teal-50 border border-teal-200 rounded-xl p-4 space-y-3 text-sm">
-              {[
-                { num: '①', title: 'プロフィールを設定する', desc: '「⚙️ 設定」ページで事業所名・住所・電話番号・営業時間・定休日・対応機材を設定します。MSWの検索フィルターに使用されます。' },
-                { num: '②', title: '紹介ページを整える', desc: '「🏢 紹介ページ」でPR文・料金・資格・車両写真を登録します。充実させるとMSWに選ばれやすくなります。' },
-                { num: '③', title: '空き枠をカレンダーに登録する', desc: '「📅 カレンダー」で翌日以降の空き枠を追加します。空き枠がないとMSWの検索結果に表示されません。' },
-              ].map(({ num, title, desc }) => (
-                <div key={num} className="flex gap-3">
-                  <span className="text-teal-600 font-bold flex-shrink-0">{num}</span>
-                  <div>
-                    <p className="font-semibold text-slate-800">{title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{desc}</p>
-                  </div>
-                </div>
-              ))}
+              <div>
+                <p className="font-semibold text-slate-800">① 「設定」ページを埋める</p>
+                <p className="text-xs text-slate-600">住所・電話番号・営業時間・定休日・対応エリアを入れ、車両を登録します。車両ごとに「編集」から、乗せられる方（歩ける方・車椅子・リクライニング・ストレッチャー）を選んでください。<strong>選んだ乗り方でしか検索に出ません。</strong>ページ上部の「検索に表示されるための条件」がすべて満たされているか確認してください。</p>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-800">② 料金を書く</p>
+                <p className="text-xs text-slate-600">利用者がいちばん知りたいのは「結局いくらかかるか」です。メーターの単価だけでなく、よくある移動の総額の目安も書くと、申し込みにつながりやすくなります。空欄のままだと「料金は事業所にご確認ください」と表示されます。</p>
+              </div>
+              <div>
+                <p className="font-semibold text-slate-800">③ ご利用プランを申し込む</p>
+                <p className="text-xs text-slate-600">「ご請求」ページから申し込みます。プランの登録が済むと、検索に表示されるようになります。</p>
+              </div>
             </div>
           </div>
 
-          {/* 3.3 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-teal-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">3.3</span>
-              空き枠の管理（カレンダー）
-            </h3>
-            <ol className="space-y-3">
-              {[
-                { step: 1, title: 'カレンダーを開く', desc: '上部ナビの「📅 カレンダー」をタップします。Googleカレンダーのような時間グリッドが表示されます。' },
-                { step: 2, title: 'ドラッグで空き枠を追加する', desc: 'グリッド上を上から下にドラッグ（またはタップ）するだけで空き枠が即時追加されます。ドラッグ中に時間帯がリアルタイムで表示されます。営業時間外のエリアも自由に設定できます。' },
-                { step: 3, title: '週次一括追加を使う', desc: '「週次設定」ボタンから、同じ時間帯を指定曜日にまとめて数週分登録できます。定期的な稼働がある場合に便利です。' },
-                { step: 4, title: '枠をタップして詳細・削除', desc: '追加済みのブロックをタップすると詳細（予約内容・患者情報・住所）が表示されます。予約のない枠は「この枠を削除する」で削除できます。' },
-              ].map(({ step, title, desc }) => (
-                <li key={step} className="flex gap-3">
-                  <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5">{step}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <SubHeading num="4.3" tone="teal">車が使えない時間を登録する（カレンダー）</SubHeading>
+            <p className="text-sm text-slate-700 mb-3 leading-relaxed">
+              せとむすびでは、<strong>「空いている時間」ではなく「車が使えない時間」</strong>を登録します。
+              登録していない時間は、自動で空きとして検索に出ます。
+            </p>
+            <StepList tone="teal" steps={[
+              { title: '「カレンダー」を開く', desc: '車両ごとの予定が時間の表で表示されます。' },
+              { title: '使えない時間を「稼働ブロック」として登録する', desc: 'ほかの仕事・休み・点検などで車が使えない時間を登録します。その時間は検索に出なくなります。' },
+              { title: 'せとむすびで入った予約は自動で反映されます', desc: '予約が入ると、その車のその時間は自動でふさがります。電話で受けた予約は「予約管理」の「電話予約を記録」から登録すると、二重に予約が入るのを防げます。' },
+            ]} />
           </div>
 
-          {/* 3.4 */}
           <div className="mb-6">
-            <h3 className="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-teal-600 text-white text-xs flex items-center justify-center font-bold flex-shrink-0">3.4</span>
-              仮予約の承認・却下
-            </h3>
-            <ol className="space-y-3">
-              {[
-                { step: 1, title: '「予約管理」を開く', desc: 'MSWから申請が届くと、上部ナビの「📋 予約管理」バッジ（赤丸）に件数が表示されます。' },
-                { step: 2, title: '申請内容を確認する', desc: '「申請中」タブに申請が一覧表示されます。タップすると患者氏名・乗車地・目的地・使用機材・備考が確認できます。乗車地・目的地はGoogle マップリンクで開けます。' },
-                { step: 3, title: '承認または却下する', desc: '「✓ 承認する」で予約が確定し、MSWへ確認メールが送信されます。満車・対応不可の場合は「却下する」を押してください。MSWへ却下メールが送信されます。' },
-                { step: 4, title: '確定後の管理', desc: '承認した予約は「確定済み」タブに移動します。当日の予約は「今日」タブにも表示されます。移送完了後は「✓ 完了にする」を押してください。' },
-              ].map(({ step, title, desc }) => (
-                <li key={step} className="flex gap-3">
-                  <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 text-xs flex items-center justify-center font-bold flex-shrink-0 mt-0.5">{step}</span>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800">
-            <p className="font-bold mb-1">💡 ヒント</p>
-            <ul className="space-y-1 list-disc list-inside">
-              <li>申請から6時間以上経過するとカードが橙色、12時間以上で赤色に変わります。お早めにご対応ください。</li>
-              <li>1つの空き枠に複数の申請が届いた場合、最初に承認した1件以外は自動的に却下されます。</li>
-              <li>キャンセルの連絡先電話番号をプロフィールに登録しておくとMSWが緊急時に連絡しやすくなります。</li>
-            </ul>
+            <SubHeading num="4.4" tone="teal">申し込みに返事をする</SubHeading>
+            <StepList tone="teal" steps={[
+              { title: '「予約管理」を開く', desc: '申し込みが届くと、メニューの「予約管理」に件数が表示されます。メール（LINEを連携していればLINE）でもお知らせが届きます。' },
+              { title: '内容を確かめる', desc: 'ご利用者のお名前・お迎え場所・行き先・乗り方・備考を確認します。住所は地図で開けます。' },
+              { title: '引き受けるか、お断りするかを決める', desc: '「承認する（予約を確定）」を押すと予約が確定し、申し込んだ方へお知らせが届きます。対応できない場合は「お断りする」を押してください。こちらも申し込んだ方へお知らせが届きます。' },
+              { title: '送迎が終わったら「完了」にする', desc: '確定した予約は「確定済み」に移ります。送迎が終わったら「完了にする」を押してください。' },
+            ]} />
+            <p className="text-xs text-slate-600 mt-3">申し込みから時間がたつと、カードの色が変わります（6時間でオレンジ、12時間で赤）。返事が遅いと、申し込んだ方は別の事業所を探し始めます。早めの返事をお願いします。</p>
           </div>
         </section>
 
-        {/* ===== Section 4: FAQ ===== */}
+        {/* ===== Section 5: FAQ ===== */}
         <section className="mb-10 page-break">
           <h2 className="text-xl font-black text-slate-800 border-b-2 border-slate-200 pb-2 mb-5">
-            4. よくある質問（FAQ）
+            5. よくある質問
           </h2>
-
-          <div className="space-y-4">
-            {[
-              {
-                q: '登録したのにログインできません',
-                a: '事業所の場合は管理者の承認が必要です。承認されると登録メールアドレスに通知が届きます。MSWの場合は登録時に送られた確認メールのリンクをクリックしてください。',
-              },
-              {
-                q: '承認・却下の通知が届きません',
-                a: '迷惑メールフォルダをご確認ください。また、メールアドレスが正しいか「病院情報」または「設定」ページでご確認ください。',
-              },
-              {
-                q: '申請したのに事業所から反応がありません',
-                a: '申請から12時間以上経過しても状況が変わらない場合は、予約詳細に表示されている事業所の電話番号へ直接ご連絡ください。',
-              },
-              {
-                q: '空き枠を追加したのにMSWの検索に出てきません',
-                a: 'カレンダーグリッドをドラッグして枠を追加した後、MSWの検索条件（日時・使用機材・エリア）と一致しているかご確認ください。プロフィールで対応エリアと対応機材が正しく設定されているかもあわせてご確認ください。',
-              },
-              {
-                q: '確定した予約をキャンセルしたい（MSW）',
-                a: '「予約履歴」の確定済み予約の詳細を開き、「キャンセル」ボタンを押してください。事業所へキャンセルの通知メールが自動送信されます。',
-              },
-              {
-                q: '確定した予約がキャンセルされました（事業所）',
-                a: 'MSWがキャンセルした場合、「予約管理」にキャンセル通知が届きます。該当の空き枠は自動的に再開放されます。',
-              },
-              {
-                q: 'パスワードを忘れました',
-                a: 'ログインページの「パスワードを忘れた方」から再設定メールを送ることができます。登録したメールアドレスを入力してください。',
-              },
-              {
-                q: '対応エリアはどこですか？',
-                a: 'せとむすびは香川県（丸亀市・善通寺市・坂出市・宇多津町・多度津町・琴平町・まんのう町・綾川町）を対象エリアとしています。',
-              },
-            ].map(({ q, a }) => (
+          <div className="space-y-3">
+            {FAQ.map(({ q, a }) => (
               <div key={q} className="border border-slate-200 rounded-xl overflow-hidden">
                 <div className="bg-slate-50 px-4 py-3">
                   <p className="text-sm font-semibold text-slate-800">Q. {q}</p>
                 </div>
                 <div className="px-4 py-3">
-                  <p className="text-xs text-slate-600">A. {a}</p>
+                  <p className="text-sm text-slate-600 leading-relaxed">A. {a}</p>
                 </div>
               </div>
             ))}
           </div>
+          <p className="text-sm text-slate-600 mt-4">
+            ここにない質問は、<Link to="/contact" className="text-teal-700 font-semibold underline">お問い合わせフォーム</Link>からお送りください。
+          </p>
         </section>
 
         {/* Footer */}
         <div className="border-t border-slate-200 pt-6 text-center text-xs text-slate-400 space-y-1">
           <p className="font-bold text-slate-600">せとむすび</p>
-          <p>介護タクシー × ご利用者・MSW 仮予約プラットフォーム</p>
+          <p>香川県の介護タクシー予約サービス</p>
           <p>{dateLabel}版</p>
           <p className="no-print mt-3">
-            <Link to="/demo" className="text-teal-600 hover:underline mr-4">⚡ デモを試す</Link>
-            <Link to="/login" className="text-teal-600 hover:underline">ログインページへ</Link>
+            <Link to="/start" className="text-teal-600 hover:underline mr-4">はじめての方へ</Link>
+            <Link to="/login" className="text-teal-600 hover:underline">ログイン</Link>
           </p>
         </div>
       </div>

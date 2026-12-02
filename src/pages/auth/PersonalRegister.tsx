@@ -178,10 +178,10 @@ export default function PersonalRegister() {
           すでにアカウントをお持ちの方は{' '}
           <Link to="/login" className="text-teal-700 hover:text-teal-900 font-medium transition-colors">ログイン</Link>
         </p>
-        <p className="mt-2 text-center text-xs text-white/70">
-          病院MSW・ケアマネ等の専門職の方は{' '}
-          <Link to="/register/msw" className="underline hover:text-white transition-colors">
-            専門職登録
+        <p className="mt-2 text-center text-xs text-slate-700">
+          病院・施設で働く方（SW・ケアマネなど）は{' '}
+          <Link to="/register/msw" className="font-semibold text-teal-800 underline">
+            職場の登録
           </Link>
         </p>
       </div>

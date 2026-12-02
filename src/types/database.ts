@@ -1,6 +1,6 @@
 export type UserRole = 'business' | 'msw' | 'admin' | 'personal'
 
-export type Equipment = 'wheelchair' | 'reclining_wheelchair' | 'stretcher'
+export type Equipment = 'ambulatory' | 'wheelchair' | 'reclining_wheelchair' | 'stretcher'
 
 export type ReservationStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'rejected'
 
@@ -265,6 +265,7 @@ export type Database = {
           has_wheelchair: boolean
           has_reclining_wheelchair: boolean
           has_stretcher: boolean
+          accepts_ambulatory: boolean
           rental_wheelchair: boolean
           rental_reclining_wheelchair: boolean
           rental_stretcher: boolean
@@ -280,6 +281,7 @@ export type Database = {
           has_wheelchair?: boolean
           has_reclining_wheelchair?: boolean
           has_stretcher?: boolean
+          accepts_ambulatory?: boolean
           rental_wheelchair?: boolean
           rental_reclining_wheelchair?: boolean
           rental_stretcher?: boolean
@@ -295,6 +297,7 @@ export type Database = {
           has_wheelchair?: boolean
           has_reclining_wheelchair?: boolean
           has_stretcher?: boolean
+          accepts_ambulatory?: boolean
           rental_wheelchair?: boolean
           rental_reclining_wheelchair?: boolean
           rental_stretcher?: boolean

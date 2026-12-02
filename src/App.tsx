@@ -41,7 +41,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/msw/businesses':        '事業所一覧',
   '/msw/favorites':         'お気に入り',
   '/msw/contacts':          '担当者管理',
-  '/msw/profile':           '病院情報',
+  '/msw/profile':           '病院・施設の情報',
   '/admin/approvals':       '事業所承認',
   '/admin/reservations':    '予約一覧',
   '/admin/stats':           '統計ダッシュボード',
@@ -51,7 +51,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/login':                 'ログイン',
   '/business/login':        '事業者ログイン',
   '/register/business':     '事業所登録',
-  '/register/msw':          'MSW登録',
+  '/register/msw':          '病院・施設の職員登録',
   '/register/personal':     '新規登録',
   '/my/search':              '事業所を探す',
   '/my/reservations':        '予約一覧',
@@ -71,6 +71,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/demo/admin/approvals':          'デモ：事業所承認管理',
   '/demo/admin/billing':            'デモ：課金管理',
   '/demo':                          'デモ',
+  '/start':                         'はじめての方へ',
+  '/register':                      '新規登録',
 }
 
 function ScrollToTop() {
@@ -126,6 +128,8 @@ const DemoGuide = lazyWithRetry(() => import('./pages/DemoGuide'))
 const Terms = lazyWithRetry(() => import('./pages/Terms'))
 const PrivacyPolicy = lazyWithRetry(() => import('./pages/PrivacyPolicy'))
 const Contact = lazyWithRetry(() => import('./pages/Contact'))
+const Start = lazyWithRetry(() => import('./pages/Start'))
+const RegisterChoice = lazyWithRetry(() => import('./pages/auth/RegisterChoice'))
 
 // Demo pages
 const DemoIndex = lazyWithRetry(() => import('./pages/demo/DemoIndex'))
@@ -150,7 +154,8 @@ const Loader = () => (
 function RootRedirect() {
   const { user, role, loading } = useAuth()
   if (loading) return <Loader />
-  if (!user) return <Navigate to="/login" replace />
+  // ログインしていない人（チラシのQRから来た人など）には、まず「はじめての方へ」を見せる
+  if (!user) return <Navigate to="/start" replace />
   if (role === 'business') return <Navigate to="/business/calendar" replace />
   if (role === 'msw') return <Navigate to="/msw/search" replace />
   if (role === 'admin') return <Navigate to="/admin/approvals" replace />
@@ -164,10 +169,12 @@ function AppRoutes() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<RootRedirect />} />
+        <Route path="/start" element={<Start />} />
         <Route path="/login" element={<Login />} />
         <Route path="/business/login" element={<BusinessLogin />} />
         <Route path="/auth/forgot-password" element={<ForgotPassword />} />
         <Route path="/auth/reset-password" element={<ResetPassword />} />
+        <Route path="/register" element={<RegisterChoice />} />
         <Route path="/register/business" element={<BusinessRegister />} />
         <Route path="/register/msw" element={<MswRegister />} />
         <Route path="/register/personal" element={<PersonalRegister />} />

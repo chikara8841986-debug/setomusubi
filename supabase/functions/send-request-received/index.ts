@@ -58,6 +58,7 @@ Deno.serve(async (req) => {
     if (!res) return json({ error: 'Not found' }, 404)
 
     const EQUIPMENT_LABELS: Record<string, string> = {
+      ambulatory: '歩ける・杖（座席に座る）',
       wheelchair: '車椅子',
       reclining_wheelchair: 'リクライニング車椅子',
       stretcher: 'ストレッチャー',

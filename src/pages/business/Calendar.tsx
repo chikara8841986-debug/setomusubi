@@ -8,17 +8,17 @@ import { useToast } from '../../contexts/ToastContext'
 import { isTodayJST, jstMonthLabel, jstMonthRange } from '../../lib/jst'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
 import type { Business, OccupiedSlot, Reservation, Vehicle } from '../../types/database'
+import { EQUIPMENT_OPTIONS } from '../../lib/equipment'
 
 const GRID_START = 6
 const GRID_END = 22
 const TOTAL_SLOTS = (GRID_END - GRID_START) * 2
 const CELL_H = 28
 
-const EQUIPMENT_LABELS: Record<string, string> = {
-  wheelchair: '車椅子',
-  reclining_wheelchair: 'リクライニング車椅子',
-  stretcher: 'ストレッチャー',
-}
+// 乗り方のラベルは src/lib/equipment.ts に一本化（「歩ける・杖」を含む）
+const EQUIPMENT_LABELS: Record<string, string> = Object.fromEntries(
+  EQUIPMENT_OPTIONS.map((o) => [o.value, o.label]),
+)
 
 type SlotWithReservation = OccupiedSlot & {
   reservation: (Reservation & { hospitals: { name: string; phone: string | null } | null }) | null
