@@ -63,11 +63,11 @@ export default function RegisterChoice() {
         <div className="mt-3 bg-white/75 backdrop-blur-md rounded-2xl px-5 py-3 space-y-1.5 text-center text-sm text-slate-700">
           <p>
             すでに登録している方は{' '}
-            <Link to="/login" className="text-teal-700 font-semibold hover:text-teal-900">ログイン</Link>
+            <Link to="/login" className="whitespace-nowrap text-teal-700 font-semibold hover:text-teal-900">ログイン</Link>
           </p>
           <p className="text-xs">
             介護タクシー事業所の方は{' '}
-            <Link to="/register/business" className="text-teal-700 font-semibold hover:text-teal-900">事業所の登録</Link>
+            <Link to="/register/business" className="whitespace-nowrap text-teal-700 font-semibold hover:text-teal-900">事業所の登録</Link>
           </p>
         </div>
       </div>

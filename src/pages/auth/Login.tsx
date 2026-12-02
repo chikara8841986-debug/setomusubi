@@ -137,15 +137,13 @@ export default function Login() {
               はじめての方へ
             </Link>
           </div>
-          <p className="border-t border-slate-200 pt-2">
-            <Link to="/manual" target="_blank" className="text-slate-500 hover:text-teal-700 transition-colors text-xs">
-              📖 使い方ガイドを見る（PDF保存可）
+          {/* 言葉の途中で改行されないよう、短いリンクを横に並べる */}
+          <p className="border-t border-slate-200 pt-2 flex flex-wrap justify-center gap-x-5 gap-y-1">
+            <Link to="/manual" target="_blank" className="whitespace-nowrap text-teal-700 hover:text-teal-900 font-semibold transition-colors">
+              使い方ガイド
             </Link>
-          </p>
-          <p>
-            サービスに関するお問い合わせ →{' '}
-            <Link to="/contact" className="text-teal-700 hover:text-teal-900 font-semibold transition-colors">
-              お問い合わせフォーム
+            <Link to="/contact" className="whitespace-nowrap text-teal-700 hover:text-teal-900 font-semibold transition-colors">
+              お問い合わせ
             </Link>
           </p>
         </div>
@@ -154,7 +152,7 @@ export default function Login() {
         {/* 右下のデモボタン(幅36px)と重ならないよう、左右に余白をとる */}
         <p className="mt-3 px-12 text-center text-xs text-white/80">
           介護タクシー事業所の方は{' '}
-          <Link to="/business/login" className="underline hover:text-white transition-colors">
+          <Link to="/business/login" className="whitespace-nowrap underline hover:text-white transition-colors">
             こちら（事業者ログイン）
           </Link>
         </p>

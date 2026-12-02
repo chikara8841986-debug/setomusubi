@@ -133,7 +133,7 @@ export default function BusinessLogin() {
         <div className="mt-3 bg-white/75 backdrop-blur-md rounded-2xl px-5 py-4 space-y-2 text-center text-sm text-slate-700 shadow-sm">
           <p>
             はじめてご利用の事業所様（新規登録）→{' '}
-            <Link to="/register/business" className="text-teal-700 hover:text-teal-900 font-semibold transition-colors">
+            <Link to="/register/business" className="whitespace-nowrap text-teal-700 hover:text-teal-900 font-semibold transition-colors">
               事業所登録
             </Link>
           </p>
@@ -144,7 +144,7 @@ export default function BusinessLogin() {
           </p>
           <p>
             サービスに関するお問い合わせ →{' '}
-            <Link to="/contact" className="text-teal-700 hover:text-teal-900 font-semibold transition-colors">
+            <Link to="/contact" className="whitespace-nowrap text-teal-700 hover:text-teal-900 font-semibold transition-colors">
               お問い合わせフォーム
             </Link>
           </p>

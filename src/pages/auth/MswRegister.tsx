@@ -199,11 +199,11 @@ export default function MswRegister() {
                     className="mt-1 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
                   />
                   <span>
-                    <Link to="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-700 hover:underline">
+                    <Link to="/terms" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap font-semibold text-teal-700 hover:underline">
                       利用規約
                     </Link>
                     {' '}と{' '}
-                    <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-700 hover:underline">
+                    <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap font-semibold text-teal-700 hover:underline">
                       プライバシーポリシー
                     </Link>
                     に同意します。
@@ -225,10 +225,10 @@ export default function MswRegister() {
 
         <p className="mt-5 bg-white/75 backdrop-blur-md rounded-2xl px-5 py-3.5 text-center text-sm text-slate-700 shadow-sm">
           すでにアカウントをお持ちの方は{' '}
-          <Link to="/login" className="text-teal-700 hover:text-teal-900 font-medium transition-colors">ログイン</Link>
+          <Link to="/login" className="whitespace-nowrap text-teal-700 hover:text-teal-900 font-medium transition-colors">ログイン</Link>
           <span className="block mt-1 text-xs">
             個人として使う方は{' '}
-            <Link to="/register/personal" className="text-teal-700 hover:text-teal-900 font-medium">ご本人・ご家族の登録</Link>
+            <Link to="/register/personal" className="whitespace-nowrap text-teal-700 hover:text-teal-900 font-medium">ご本人・ご家族の登録</Link>
           </span>
         </p>
       </div>

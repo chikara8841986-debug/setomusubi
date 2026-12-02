@@ -141,9 +141,9 @@ export default function Start() {
 
         <p className="text-center text-xs text-slate-700">
           介護タクシー事業所の方は{' '}
-          <Link to="/business/login" className="font-semibold text-teal-800 underline">事業者ログイン</Link>
+          <Link to="/business/login" className="whitespace-nowrap font-semibold text-teal-800 underline">事業者ログイン</Link>
           {' '}／{' '}
-          <Link to="/register/business" className="font-semibold text-teal-800 underline">事業所の登録</Link>
+          <Link to="/register/business" className="whitespace-nowrap font-semibold text-teal-800 underline">事業所の登録</Link>
         </p>
       </div>
     </div>
