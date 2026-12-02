@@ -669,8 +669,25 @@ export default function BusinessProfile() {
 
         <div className="card">
           <div className="border-b pb-2 mb-1">
-            <h2 className="text-lg font-bold text-slate-700">機材・貸出</h2>
-            <p className="text-sm text-slate-500 mt-1">検索条件と事業所詳細に表示されます</p>
+            <h2 className="text-lg font-bold text-slate-700">機材・貸出（事業所としての表示）</h2>
+            <p className="text-sm text-slate-500 mt-1">病院・施設向けの「事業所一覧」に、できることとして表示されます</p>
+          </div>
+          {/* 検索の絞り込みは vehicles 側の項目だけを使う（msw/Search・my/Search）。
+              ここの項目は事業所一覧・お気に入りのマーク表示にしか使われないため、
+              「ここで設定すれば検索に出る」と誤解されないよう明記する。 */}
+          <div className="my-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2.5 text-sm text-teal-900">
+            <p>
+              <strong className="font-semibold">検索に使われるのは、車ごとの設定です。</strong>
+              歩ける方・車椅子・リクライニング・ストレッチャーのどれを乗せられるかは、
+              下の「車両管理」で車ごとに「編集」から選んでください。
+            </p>
+            <button
+              type="button"
+              onClick={() => document.getElementById('vehicles')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="mt-1.5 inline-block font-semibold text-teal-700 underline"
+            >
+              車両管理へ移動する ↓
+            </button>
           </div>
           <BoolRow label="車椅子対応" field="has_wheelchair" />
           <BoolRow label="リクライニング車椅子対応" field="has_reclining_wheelchair" />
@@ -769,10 +786,13 @@ export default function BusinessProfile() {
         </button>
       </form>
 
-      <div className="card mt-6 space-y-4">
+      <div id="vehicles" className="card mt-6 space-y-4 scroll-mt-48">
         <div className="border-b pb-2">
           <h2 className="text-lg font-bold text-slate-700">車両管理</h2>
-          <p className="text-sm text-slate-500 mt-1">カレンダーと空き検索で利用する車両を管理します</p>
+          <p className="text-sm text-slate-500 mt-1">
+            車ごとに「編集」を押すと、乗せられる方（歩ける方・車椅子・リクライニング・ストレッチャー）を選べます。
+            <strong className="font-semibold text-slate-700">検索では、この車ごとの設定が使われます。</strong>
+          </p>
         </div>
 
         <div className="space-y-2">
