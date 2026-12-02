@@ -20,7 +20,7 @@ import { jstHour, jstTodayStr } from '../../lib/jst'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
 import type { AvailabilitySlot, Business, Equipment, MswContact, Vehicle } from '../../types/database'
 import { SERVICE_AREAS } from '../../lib/constants'
-import { EQUIPMENT_OPTIONS, vehicleSupports } from '../../lib/equipment'
+import { EQUIPMENT_OPTIONS, companionCapacitySummary, vehicleFitsCompanions, vehicleSupports } from '../../lib/equipment'
 
 function fmtDate(dateStr: string) {
   return format(parseISO(dateStr), 'M月d日（E）', { locale: ja })
@@ -116,7 +116,6 @@ function formatHours(start: string | null, end: string | null) {
 function hasVehicleCapability(
   vehicles: Vehicle[],
   field:
-    | 'accepts_ambulatory'
     | 'has_wheelchair'
     | 'has_reclining_wheelchair'
     | 'has_stretcher'
@@ -427,7 +426,13 @@ export default function MswSearch() {
 
   const handleSelectBusiness = (business: SearchResult) => {
     setSelectedBusiness(business)
-    setForm((prev) => ({ ...prev, equipment: searchEquipment }))
+    const cap = companionCapacitySummary(business.availableVehicles)
+    const limit = cap.max != null && !cap.hasUnknown ? cap.max : 4
+    setForm((prev) => ({
+      ...prev,
+      equipment: searchEquipment,
+      companionCount: Math.min(prev.companionCount, limit) as BookingForm['companionCount'],
+    }))
     setStep(3)
   }
 
@@ -453,8 +458,17 @@ export default function MswSearch() {
     sessionStorage.setItem(lsKey('equipment'), form.equipment)
 
     // 最終的な機材選択に対応した車両を割り当てる
-    const vehicleId = selectedBusiness.availableVehicles
-      .find((v) => v.business_id === selectedBusiness.id && vehicleSupports(v, form.equipment))?.id ?? null
+    const equipCandidates = selectedBusiness.availableVehicles
+      .filter((v) => v.business_id === selectedBusiness.id && vehicleSupports(v, form.equipment))
+    const fitting = equipCandidates.filter((v) => vehicleFitsCompanions(v, form.companionCount))
+    const vehicleId = (fitting.find((v) => v.companion_capacity != null) ?? fitting[0])?.id ?? null
+
+    if (!vehicleId && equipCandidates.length > 0) {
+      const max = companionCapacitySummary(equipCandidates).max ?? 0
+      setSubmitError(`この事業所の空いている車は、付き添いが${max}人までです。人数を減らすか、別の事業所をお選びください。`)
+      setSubmitting(false)
+      return
+    }
 
     // 検索時と異なる機材が選ばれ、対応車両が見つからない場合は車両なし予約を作らせない
     if (!vehicleId) {
@@ -1036,7 +1050,6 @@ export default function MswSearch() {
                   )}
 
                   <div className="flex flex-wrap gap-1">
-                    {hasVehicleCapability(business.availableVehicles, 'accepts_ambulatory') && <span className="badge-blue">歩ける方</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_wheelchair') && <span className="badge-blue">車椅子</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_reclining_wheelchair') && <span className="badge-blue">リクライニング</span>}
                     {hasVehicleCapability(business.availableVehicles, 'has_stretcher') && <span className="badge-blue">ストレッチャー</span>}
@@ -1046,6 +1059,11 @@ export default function MswSearch() {
                     {business.has_female_caregiver && <span className="badge-green">女性介助者</span>}
                     {business.long_distance && <span className="badge-gray">長距離対応</span>}
                     {business.same_day && <span className="badge-gray">当日対応</span>}
+                    {(() => {
+                      const cap = companionCapacitySummary(business.availableVehicles)
+                      if (cap.max == null || cap.hasUnknown) return null
+                      return <span className="badge-gray">{cap.max === 0 ? '付き添いは乗れません' : `付き添い ${cap.max}人まで`}</span>
+                    })()}
                   </div>
 
                   <p className="text-xs text-slate-600 whitespace-pre-wrap border-t pt-3">
@@ -1250,30 +1268,49 @@ export default function MswSearch() {
 
               <div>
                 <label className="label">同乗者</label>
-                <div className="flex gap-2">
-                  {[
-                    { value: 0, label: 'なし' },
-                    { value: 1, label: '1人' },
-                    { value: 2, label: '2人' },
-                    { value: 3, label: '3人' },
-                    { value: 4, label: '4人' },
-                  ].map(({ value, label }) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() =>
-                        setForm((current) => ({ ...current, companionCount: value as BookingForm['companionCount'] }))
-                      }
-                      className={`flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-colors ${
-                        form.companionCount === value
-                          ? 'bg-teal-600 text-white border-teal-600'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                {(() => {
+                  const cap = companionCapacitySummary(selectedBusiness.availableVehicles)
+                  const limit = cap.max != null && !cap.hasUnknown ? cap.max : null
+                  return (
+                    <>
+                      <div className="flex gap-2">
+                        {[
+                          { value: 0, label: 'なし' },
+                          { value: 1, label: '1人' },
+                          { value: 2, label: '2人' },
+                          { value: 3, label: '3人' },
+                          { value: 4, label: '4人' },
+                        ].map(({ value, label }) => {
+                          const overCapacity = limit != null && value > limit
+                          return (
+                            <button
+                              key={label}
+                              type="button"
+                              disabled={overCapacity}
+                              onClick={() =>
+                                setForm((current) => ({ ...current, companionCount: value as BookingForm['companionCount'] }))
+                              }
+                              className={`flex-1 py-2 px-3 rounded-lg border text-sm font-medium transition-colors ${
+                                form.companionCount === value
+                                  ? 'bg-teal-600 text-white border-teal-600'
+                                  : overCapacity
+                                    ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:border-teal-300'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {limit != null
+                          ? `この事業所の空いている車は、付き添いが${limit}人まで乗れます。`
+                          : '乗れる人数が登録されていない車もあります。多い場合は備考に書くか、事業所にご確認ください。'}
+                      </p>
+                    </>
+                  )
+                })()}
               </div>
 
               <div>
@@ -1435,7 +1472,6 @@ export default function MswSearch() {
               </div>
 
               <div className="flex flex-wrap gap-1">
-                {hasVehicleCapability(previewBusiness.availableVehicles, 'accepts_ambulatory') && <span className="badge-blue">歩ける方</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_wheelchair') && <span className="badge-blue">車椅子</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_reclining_wheelchair') && <span className="badge-blue">リクライニング</span>}
                 {hasVehicleCapability(previewBusiness.availableVehicles, 'has_stretcher') && <span className="badge-blue">ストレッチャー</span>}
@@ -1446,6 +1482,17 @@ export default function MswSearch() {
                 {previewBusiness.long_distance && <span className="badge-gray">長距離対応</span>}
                 {previewBusiness.same_day && <span className="badge-gray">当日対応</span>}
               </div>
+
+              <p className="text-sm text-slate-700">
+                <span className="text-slate-500 text-xs">付き添い: </span>
+                {(() => {
+                  const cap = companionCapacitySummary(previewBusiness.availableVehicles)
+                  if (cap.max == null) return <span className="text-slate-500">乗れる人数は事業所にご確認ください</span>
+                  const base = cap.max === 0 ? '乗れません' : `${cap.max}人まで乗れます`
+                  return cap.hasUnknown ? `${base}（人数が未登録の車もあります）` : base
+                })()}
+                <span className="block text-xs text-slate-500">運転手と、車椅子などで乗るご本人を除いた人数です</span>
+              </p>
 
               <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700">
                 空き車両: {previewBusiness.availableVehicles.length} 台

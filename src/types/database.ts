@@ -265,7 +265,7 @@ export type Database = {
           has_wheelchair: boolean
           has_reclining_wheelchair: boolean
           has_stretcher: boolean
-          accepts_ambulatory: boolean
+          companion_capacity: number | null
           rental_wheelchair: boolean
           rental_reclining_wheelchair: boolean
           rental_stretcher: boolean
@@ -281,7 +281,7 @@ export type Database = {
           has_wheelchair?: boolean
           has_reclining_wheelchair?: boolean
           has_stretcher?: boolean
-          accepts_ambulatory?: boolean
+          companion_capacity?: number | null
           rental_wheelchair?: boolean
           rental_reclining_wheelchair?: boolean
           rental_stretcher?: boolean
@@ -297,7 +297,7 @@ export type Database = {
           has_wheelchair?: boolean
           has_reclining_wheelchair?: boolean
           has_stretcher?: boolean
-          accepts_ambulatory?: boolean
+          companion_capacity?: number | null
           rental_wheelchair?: boolean
           rental_reclining_wheelchair?: boolean
           rental_stretcher?: boolean

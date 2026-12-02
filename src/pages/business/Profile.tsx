@@ -11,7 +11,6 @@ import LineLinkCard from '../../components/LineLinkCard'
 const DAYS = ['日', '月', '火', '水', '木', '金', '土']
 
 type VehicleEquipmentField =
-  | 'accepts_ambulatory'
   | 'has_wheelchair'
   | 'has_reclining_wheelchair'
   | 'has_stretcher'
@@ -19,14 +18,13 @@ type VehicleEquipmentField =
   | 'rental_reclining_wheelchair'
   | 'rental_stretcher'
 
-type VehicleEditForm = Pick<Vehicle, 'name' | VehicleEquipmentField>
+type VehicleEditForm = Pick<Vehicle, 'name' | 'companion_capacity' | VehicleEquipmentField>
 
 const VEHICLE_EQUIPMENT_FIELDS: Array<{
   field: VehicleEquipmentField
   label: string
   requires?: 'has_wheelchair' | 'has_reclining_wheelchair' | 'has_stretcher'
 }> = [
-  { field: 'accepts_ambulatory', label: '歩ける方（座席に座れる方）対応' },
   { field: 'has_wheelchair', label: '車椅子対応' },
   { field: 'has_reclining_wheelchair', label: 'リクライニング対応' },
   { field: 'has_stretcher', label: 'ストレッチャー対応' },
@@ -43,9 +41,17 @@ const PRICING_TEMPLATE = `【運賃】初乗り ○○円（○km まで）、�
 【総額の目安】自宅から 5km 先の病院まで片道で、およそ ○,○○○円
 【お支払い方法】現金／クレジットカード／その他`
 
+// 付き添いの人数の選択肢（運転手と、車椅子などで乗るご本人を除いた人数）
+const COMPANION_CAPACITY_OPTIONS = [0, 1, 2, 3, 4, 5, 6] as const
+
+function companionCapacityLabel(capacity: number | null) {
+  if (capacity == null) return '未設定'
+  return capacity === 0 ? '乗れない（0人）' : `${capacity}人まで`
+}
+
 const createEmptyVehicleForm = (): VehicleEditForm => ({
   name: '',
-  accepts_ambulatory: false,
+  companion_capacity: null,
   has_wheelchair: false,
   has_reclining_wheelchair: false,
   has_stretcher: false,
@@ -298,7 +304,7 @@ export default function BusinessProfile() {
     setEditingVehicleId(vehicle.id)
     setVehicleForm({
       name: vehicle.name,
-      accepts_ambulatory: vehicle.accepts_ambulatory,
+      companion_capacity: vehicle.companion_capacity,
       has_wheelchair: vehicle.has_wheelchair,
       has_reclining_wheelchair: vehicle.has_reclining_wheelchair,
       has_stretcher: vehicle.has_stretcher,
@@ -338,7 +344,7 @@ export default function BusinessProfile() {
       .from('vehicles')
       .update({
         name,
-        accepts_ambulatory: vehicleForm.accepts_ambulatory,
+        companion_capacity: vehicleForm.companion_capacity,
         has_wheelchair: vehicleForm.has_wheelchair,
         has_reclining_wheelchair: vehicleForm.has_reclining_wheelchair,
         has_stretcher: vehicleForm.has_stretcher,
@@ -371,8 +377,7 @@ export default function BusinessProfile() {
   )
   const hasEquippedVehicle = useMemo(
     () => activeVehicles.some(
-      (vehicle) =>
-        vehicle.accepts_ambulatory || vehicle.has_wheelchair || vehicle.has_reclining_wheelchair || vehicle.has_stretcher,
+      (vehicle) => vehicle.has_wheelchair || vehicle.has_reclining_wheelchair || vehicle.has_stretcher,
     ),
     [activeVehicles],
   )
@@ -396,8 +401,8 @@ export default function BusinessProfile() {
       {
         key: 'equipment',
         done: hasEquippedVehicle,
-        label: '車両ごとに、乗せられる方を設定',
-        hint: '歩ける方・車椅子・リクライニング車椅子・ストレッチャーのうち、対応できるものを車両の「編集」から選んでください。選んだ乗り方でしか検索に出ません',
+        label: '車両ごとに、車椅子などの対応を設定',
+        hint: '車椅子・リクライニング車椅子・ストレッチャーのうち、対応できるものを車両の「編集」から選んでください。設定しないと、歩ける方の検索にしか出ません',
         href: null,
       },
       {
@@ -678,8 +683,8 @@ export default function BusinessProfile() {
           <div className="my-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2.5 text-sm text-teal-900">
             <p>
               <strong className="font-semibold">検索に使われるのは、車ごとの設定です。</strong>
-              歩ける方・車椅子・リクライニング・ストレッチャーのどれを乗せられるかは、
-              下の「車両管理」で車ごとに「編集」から選んでください。
+              車椅子・リクライニング・ストレッチャーのどれに対応するか、付き添いが何人乗れるかは、
+              下の「車両管理」で車ごとに「編集」から設定してください。（歩ける方は、どの車でも検索に出ます）
             </p>
             <button
               type="button"
@@ -790,7 +795,7 @@ export default function BusinessProfile() {
         <div className="border-b pb-2">
           <h2 className="text-lg font-bold text-slate-700">車両管理</h2>
           <p className="text-sm text-slate-500 mt-1">
-            車ごとに「編集」を押すと、乗せられる方（歩ける方・車椅子・リクライニング・ストレッチャー）を選べます。
+            車ごとに「編集」を押すと、車椅子・リクライニング・ストレッチャーへの対応と、付き添いが何人乗れるかを設定できます。
             <strong className="font-semibold text-slate-700">検索では、この車ごとの設定が使われます。</strong>
           </p>
         </div>
@@ -810,7 +815,13 @@ export default function BusinessProfile() {
                     <p className="text-xs text-slate-500 mt-0.5">
                       {VEHICLE_EQUIPMENT_FIELDS.filter((item) => !item.requires && vehicle[item.field])
                         .map((item) => item.label.replace('対応', ''))
-                        .join('・') || <span className="text-amber-700">乗せられる方が未設定（検索に出ません）</span>}
+                        .join('・') || <span className="text-amber-700">車椅子などの対応が未設定（歩ける方の検索にだけ出ます）</span>}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      付き添い:{' '}
+                      {vehicle.companion_capacity == null
+                        ? <span className="text-amber-700">未設定</span>
+                        : companionCapacityLabel(vehicle.companion_capacity)}
                     </p>
                     <p className="text-xs text-slate-400">登録済みの予定: {occupiedCount}件</p>
                   </div>
@@ -875,6 +886,32 @@ export default function BusinessProfile() {
                   </label>
                 )
               })}
+            </div>
+            <div>
+              <label className="label text-xs" htmlFor="vehicle-companion-capacity">
+                付き添いが乗れる人数（運転手と、車椅子などで乗るご本人を除く）
+              </label>
+              <select
+                id="vehicle-companion-capacity"
+                className="input-base sm:w-48"
+                value={vehicleForm.companion_capacity ?? ''}
+                disabled={savingVehicleId === editingVehicleId}
+                onChange={(e) =>
+                  setVehicleForm((current) => ({
+                    ...current,
+                    companion_capacity: e.target.value === '' ? null : Number(e.target.value),
+                  }))
+                }
+              >
+                <option value="">未設定</option>
+                {COMPANION_CAPACITY_OPTIONS.map((n) => (
+                  <option key={n} value={n}>{companionCapacityLabel(n)}</option>
+                ))}
+              </select>
+              <p className="text-xs text-slate-500 mt-1">
+                車椅子などを固定した状態で、ほかに何人座れるかを選んでください。
+                利用者が申し込むとき、この人数より多い付き添いは選べなくなります。未設定のままだと「付き添いの人数は事業所にご確認ください」と表示されます。
+              </p>
             </div>
             <div className="flex items-center justify-end gap-2">
               <button

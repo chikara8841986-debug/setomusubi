@@ -11,13 +11,15 @@ export const EQUIPMENT_OPTIONS: ReadonlyArray<{
   value: Equipment
   label: string
   description: string
-  vehicleField: VehicleCapabilityField
+  /** その乗り方に対応しているかを表す車両側の項目。null = どの車でも乗れる（歩ける方） */
+  vehicleField: VehicleCapabilityField | null
 }> = [
   {
+    // 歩ける方はどの介護タクシーにも乗れるため、車ごとの設定は持たない（事業所オーナー判断 2026-12-02）
     value: 'ambulatory',
     label: '歩ける・杖',
     description: '杖や付き添いがあれば、車の座席に座れる',
-    vehicleField: 'accepts_ambulatory',
+    vehicleField: null,
   },
   {
     value: 'wheelchair',
@@ -40,7 +42,6 @@ export const EQUIPMENT_OPTIONS: ReadonlyArray<{
 ]
 
 export type VehicleCapabilityField =
-  | 'accepts_ambulatory'
   | 'has_wheelchair'
   | 'has_reclining_wheelchair'
   | 'has_stretcher'
@@ -51,14 +52,30 @@ export function equipmentLabel(value: string | null | undefined): string {
   return EQUIPMENT_OPTIONS.find((o) => o.value === value)?.label ?? value
 }
 
-/** その乗り方に対応しているかを判定する、車両側の項目名。 */
-export function equipmentVehicleField(value: Equipment): VehicleCapabilityField {
-  return EQUIPMENT_OPTIONS.find((o) => o.value === value)?.vehicleField ?? 'has_wheelchair'
+/** 車両がその乗り方に対応しているか。歩ける方はどの車でも乗れる。 */
+export function vehicleSupports(vehicle: Pick<Vehicle, VehicleCapabilityField>, value: Equipment): boolean {
+  const option = EQUIPMENT_OPTIONS.find((o) => o.value === value)
+  if (!option) return false
+  if (option.vehicleField === null) return true
+  return Boolean(vehicle[option.vehicleField])
 }
 
-/** 車両がその乗り方に対応しているか。 */
-export function vehicleSupports(vehicle: Pick<Vehicle, VehicleCapabilityField>, value: Equipment): boolean {
-  return Boolean(vehicle[equipmentVehicleField(value)])
+/**
+ * 付き添いの人数に関する、空いている車の状況。
+ *   max     … 人数が設定されている車のうち、いちばん多く乗れる人数（どれも未設定なら null）
+ *   hasUnknown … 人数が未設定の車があるか（あれば人数で申込を止めない）
+ */
+export function companionCapacitySummary(vehicles: Array<Pick<Vehicle, 'companion_capacity'>>) {
+  const known = vehicles.map((v) => v.companion_capacity).filter((c): c is number => c != null)
+  return {
+    max: known.length > 0 ? Math.max(...known) : null,
+    hasUnknown: known.length < vehicles.length,
+  }
+}
+
+/** 指定した人数の付き添いを乗せられる車か（未設定の車は「乗せられるかもしれない」として通す）。 */
+export function vehicleFitsCompanions(vehicle: Pick<Vehicle, 'companion_capacity'>, companions: number): boolean {
+  return vehicle.companion_capacity == null || vehicle.companion_capacity >= companions
 }
 
 /** sessionStorage などから読んだ値が正しい乗り方か確かめる。 */
