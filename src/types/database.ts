@@ -61,6 +61,9 @@ export type Database = {
           has_female_caregiver: boolean
           long_distance: boolean
           same_day: boolean
+          escort_in_hospital: boolean
+          medicine_pickup: boolean
+          relay_consultation: boolean
           qualifications: string | null
           pricing: string | null
           cancel_phone: string | null
@@ -102,6 +105,9 @@ export type Database = {
           has_female_caregiver?: boolean
           long_distance?: boolean
           same_day?: boolean
+          escort_in_hospital?: boolean
+          medicine_pickup?: boolean
+          relay_consultation?: boolean
           qualifications?: string | null
           pricing?: string | null
           cancel_phone?: string | null
@@ -142,6 +148,9 @@ export type Database = {
           has_female_caregiver?: boolean
           long_distance?: boolean
           same_day?: boolean
+          escort_in_hospital?: boolean
+          medicine_pickup?: boolean
+          relay_consultation?: boolean
           qualifications?: string | null
           pricing?: string | null
           cancel_phone?: string | null

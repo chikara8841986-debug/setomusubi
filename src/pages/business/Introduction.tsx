@@ -11,7 +11,8 @@ type IntroFields = Pick<Business,
   'qualifications' | 'pricing' | 'has_wheelchair' |
   'has_reclining_wheelchair' | 'has_stretcher' |
   'rental_wheelchair' | 'rental_reclining_wheelchair' | 'rental_stretcher' |
-  'has_female_caregiver' | 'long_distance' | 'same_day'
+  'has_female_caregiver' | 'long_distance' | 'same_day' |
+  'escort_in_hospital' | 'medicine_pickup' | 'relay_consultation'
 >
 
 const EQUIPMENT_LABELS: Record<string, string> = {
@@ -24,6 +25,9 @@ const EQUIPMENT_LABELS: Record<string, string> = {
   has_female_caregiver: '女性介護者在籍',
   long_distance: '長距離対応',
   same_day: '当日対応',
+  escort_in_hospital: '病院内の付き添い',
+  medicine_pickup: '処方箋の提出・薬の受け取り',
+  relay_consultation: '医師の診察内容の伝達',
 }
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']

@@ -18,6 +18,9 @@ const EQUIPMENT_LABELS: Record<string, string> = {
   has_female_caregiver: '女性介護者',
   long_distance: '長距離対応',
   same_day: '当日対応',
+  escort_in_hospital: '院内付き添い',
+  medicine_pickup: '薬の受け取り',
+  relay_consultation: '診察内容の伝達',
 }
 
 const DAY_LABELS = ['日', '月', '火', '水', '木', '金', '土']
@@ -363,6 +366,9 @@ export default function MswFavorites() {
               {preview.rental_reclining_wheelchair && <span className="badge-green">リクライニング貸出</span>}
               {preview.rental_stretcher && <span className="badge-green">ストレッチャー貸出</span>}
               {preview.has_female_caregiver && <span className="badge-green">女性介護者</span>}
+              {preview.escort_in_hospital && <span className="badge-green">病院内の付き添い</span>}
+              {preview.medicine_pickup && <span className="badge-green">処方箋の提出・薬の受け取り</span>}
+              {preview.relay_consultation && <span className="badge-green">医師の診察内容の伝達</span>}
               {preview.long_distance && <span className="badge-gray">長距離対応</span>}
               {preview.same_day && <span className="badge-gray">当日対応</span>}
             </div>

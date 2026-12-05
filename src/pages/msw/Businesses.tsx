@@ -31,6 +31,9 @@ const EQUIP_OPTIONS = [
   { key: 'has_female_caregiver', label: '女性介護者' },
   { key: 'long_distance', label: '長距離対応' },
   { key: 'same_day', label: '当日対応' },
+  { key: 'escort_in_hospital', label: '院内付き添い' },
+  { key: 'medicine_pickup', label: '薬の受け取り' },
+  { key: 'relay_consultation', label: '診察内容の伝達' },
 ] as const
 
 export default function MswBusinesses() {
@@ -399,6 +402,9 @@ export default function MswBusinesses() {
                     {biz.rental_reclining_wheelchair && <span className="badge-green">リクライニング貸出</span>}
                     {biz.rental_stretcher && <span className="badge-green">ストレッチャー貸出</span>}
                     {biz.has_female_caregiver && <span className="badge-green">女性介護者</span>}
+                    {biz.escort_in_hospital && <span className="badge-green">院内付き添い</span>}
+                    {biz.medicine_pickup && <span className="badge-green">薬の受け取り</span>}
+                    {biz.relay_consultation && <span className="badge-green">診察内容の伝達</span>}
                     {biz.long_distance && <span className="badge-gray">長距離対応</span>}
                     {biz.same_day && <span className="badge-gray">当日対応</span>}
                   </div>
@@ -499,6 +505,9 @@ export default function MswBusinesses() {
               {preview.rental_reclining_wheelchair && <span className="badge-green">リクライニング貸出</span>}
               {preview.rental_stretcher && <span className="badge-green">ストレッチャー貸出</span>}
               {preview.has_female_caregiver && <span className="badge-green">女性介護者</span>}
+              {preview.escort_in_hospital && <span className="badge-green">病院内の付き添い</span>}
+              {preview.medicine_pickup && <span className="badge-green">処方箋の提出・薬の受け取り</span>}
+              {preview.relay_consultation && <span className="badge-green">医師の診察内容の伝達</span>}
               {preview.long_distance && <span className="badge-gray">長距離対応</span>}
               {preview.same_day && <span className="badge-gray">当日対応</span>}
             </div>

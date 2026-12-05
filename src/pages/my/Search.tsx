@@ -20,6 +20,7 @@ import { jstHour, jstTodayStr } from '../../lib/jst'
 import { invokeNotifyWithRetry } from '../../lib/notifyInvoke'
 import type { AvailabilitySlot, Business, Equipment, Vehicle } from '../../types/database'
 import { SERVICE_AREAS } from '../../lib/constants'
+import { HOSPITAL_SUPPORT_OPTIONS, type HospitalSupportKey } from '../../lib/hospitalSupport'
 import { EQUIPMENT_OPTIONS, companionCapacitySummary, vehicleFitsCompanions, vehicleSupports } from '../../lib/equipment'
 
 // 一般の方（ご利用者本人・ご家族）向けの検索・予約申請画面。
@@ -199,6 +200,8 @@ export default function PersonalSearch() {
   const [needFemale, setNeedFemale] = useState(false)
   const [needLongDistance, setNeedLongDistance] = useState(false)
   const [needSameDay, setNeedSameDay] = useState(false)
+  // 病院でのサポート（院内付き添い・薬の受け取り・診察内容の伝達）で絞り込む
+  const [needSupport, setNeedSupport] = useState<HospitalSupportKey[]>([])
 
   const [results, setResults] = useState<SearchResult[]>([])
   const [searching, setSearching] = useState(false)
@@ -341,6 +344,7 @@ export default function PersonalSearch() {
       if (needFemale && !business.has_female_caregiver) continue
       if (needLongDistance && !business.long_distance) continue
       if (needSameDay && !business.same_day) continue
+      if (needSupport.some((key) => !business[key])) continue
       const bufferMinutes = business.buffer_minutes ?? 0
       const isBusy = (busySlotsByVehicle.get(vehicle.id) ?? []).some((slot) =>
         overlapsWithBuffer(slot.start_time, slot.end_time, startTime, endTime, bufferMinutes),
@@ -848,6 +852,12 @@ export default function PersonalSearch() {
                   { label: '女性介助者', checked: needFemale, onChange: setNeedFemale },
                   { label: '長距離対応', checked: needLongDistance, onChange: setNeedLongDistance },
                   { label: '当日対応', checked: needSameDay, onChange: setNeedSameDay },
+                  ...HOSPITAL_SUPPORT_OPTIONS.map((option) => ({
+                    label: option.short,
+                    checked: needSupport.includes(option.key),
+                    onChange: (on: boolean) =>
+                      setNeedSupport((prev) => (on ? [...prev, option.key] : prev.filter((k) => k !== option.key))),
+                  })),
                 ].map((item) => (
                   <label key={item.label} className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -973,6 +983,9 @@ export default function PersonalSearch() {
                     {business.has_female_caregiver && <span className="badge-green">女性介助者</span>}
                     {business.long_distance && <span className="badge-gray">長距離対応</span>}
                     {business.same_day && <span className="badge-gray">当日対応</span>}
+                    {HOSPITAL_SUPPORT_OPTIONS.filter((o) => business[o.key]).map((o) => (
+                      <span key={o.key} className="badge-green">{o.short}</span>
+                    ))}
                     {(() => {
                       const cap = companionCapacitySummary(business.availableVehicles)
                       if (cap.max == null || cap.hasUnknown) return null
@@ -1333,6 +1346,9 @@ export default function PersonalSearch() {
                 {previewBusiness.has_female_caregiver && <span className="badge-green">女性介助者</span>}
                 {previewBusiness.long_distance && <span className="badge-gray">長距離対応</span>}
                 {previewBusiness.same_day && <span className="badge-gray">当日対応</span>}
+                {HOSPITAL_SUPPORT_OPTIONS.filter((o) => previewBusiness[o.key]).map((o) => (
+                  <span key={o.key} className="badge-green">{o.label}</span>
+                ))}
               </div>
 
               <p className="text-sm text-slate-700">

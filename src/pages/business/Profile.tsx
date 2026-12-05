@@ -7,6 +7,7 @@ import { useToast } from '../../contexts/ToastContext'
 import type { Business, Vehicle } from '../../types/database'
 import { SERVICE_AREAS, DEFAULT_PER_VEHICLE_FEE, FREE_VEHICLES } from '../../lib/constants'
 import LineLinkCard from '../../components/LineLinkCard'
+import { HOSPITAL_SUPPORT_OPTIONS } from '../../lib/hospitalSupport'
 
 const DAYS = ['日', '月', '火', '水', '木', '金', '土']
 
@@ -94,6 +95,9 @@ export default function BusinessProfile() {
     has_female_caregiver: false,
     long_distance: false,
     same_day: false,
+    escort_in_hospital: false,
+    medicine_pickup: false,
+    relay_consultation: false,
     qualifications: '',
     pricing: '',
     cancel_phone: '',
@@ -230,6 +234,9 @@ export default function BusinessProfile() {
         has_female_caregiver: form.has_female_caregiver,
         long_distance: form.long_distance,
         same_day: form.same_day,
+        escort_in_hospital: form.escort_in_hospital ?? false,
+        medicine_pickup: form.medicine_pickup ?? false,
+        relay_consultation: form.relay_consultation ?? false,
         qualifications: form.qualifications,
         pricing: form.pricing,
         cancel_phone: form.cancel_phone,
@@ -445,7 +452,7 @@ export default function BusinessProfile() {
     )
   }
 
-  const BoolRow = ({ label, field, disabled }: { label: string; field: keyof Business; disabled?: boolean }) => (
+  const BoolRow = ({ label, field, disabled, hint }: { label: string; field: keyof Business; disabled?: boolean; hint?: string }) => (
     <label
       className={`flex items-center justify-between py-2.5 border-b border-slate-100 ${
         disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
@@ -454,6 +461,7 @@ export default function BusinessProfile() {
       <span className="text-sm text-slate-700">
         {label}
         {disabled && <span className="ml-1 text-[10px] text-slate-400">元機材が必要</span>}
+        {hint && <span className="block text-xs text-slate-500 mt-0.5">{hint}</span>}
       </span>
       <button
         type="button"
@@ -707,6 +715,19 @@ export default function BusinessProfile() {
           <BoolRow label="女性介助者対応" field="has_female_caregiver" />
           <BoolRow label="長距離対応" field="long_distance" />
           <BoolRow label="当日対応" field="same_day" />
+        </div>
+
+        <div className="card">
+          <div className="border-b pb-2 mb-1">
+            <h2 className="text-lg font-bold text-slate-700">病院でのサポート</h2>
+            <p className="text-sm text-slate-500 mt-1">
+              検索結果と事業所の詳細に表示され、利用者はこの内容で事業所を絞り込めます。
+              料金がかかる場合は、「料金情報」にも書いておいてください。
+            </p>
+          </div>
+          {HOSPITAL_SUPPORT_OPTIONS.map((option) => (
+            <BoolRow key={option.key} label={option.label} field={option.key} hint={option.detail} />
+          ))}
         </div>
 
         <div className="card space-y-3">
