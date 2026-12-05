@@ -186,7 +186,7 @@ export default function MswSearch() {
   const [needFemale, setNeedFemale] = useState(false)
   const [needLongDistance, setNeedLongDistance] = useState(false)
   const [needSameDay, setNeedSameDay] = useState(false)
-  // 病院でのサポート（院内付き添い・薬の受け取り・診察内容の伝達）で絞り込む
+  // 行き先でのサポート（目的地での付き添い・薬の受け取り・診察内容の伝達）で絞り込む
   const [needSupport, setNeedSupport] = useState<HospitalSupportKey[]>([])
 
   const [favorites, setFavorites] = useState<Set<string>>(new Set())

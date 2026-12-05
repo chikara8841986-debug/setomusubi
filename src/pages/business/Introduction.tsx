@@ -25,7 +25,7 @@ const EQUIPMENT_LABELS: Record<string, string> = {
   has_female_caregiver: '女性介護者在籍',
   long_distance: '長距離対応',
   same_day: '当日対応',
-  escort_in_hospital: '病院内の付き添い',
+  escort_in_hospital: '目的地での付き添い',
   medicine_pickup: '処方箋の提出・薬の受け取り',
   relay_consultation: '医師の診察内容の伝達',
 }

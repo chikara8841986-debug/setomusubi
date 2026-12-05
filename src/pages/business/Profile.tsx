@@ -37,7 +37,7 @@ const VEHICLE_EQUIPMENT_FIELDS: Array<{
 // 料金欄の書き方の見本。利用者が「総額の見当」をつけられるよう、目安の例を必ず含める。
 const PRICING_TEMPLATE = `【運賃】初乗り ○○円（○km まで）、以降 ○○m ごとに ○○円
 【迎車料】○○円
-【介助料】乗り降りの介助 ○○円／病院内の付き添い 30分 ○○円
+【介助料】乗り降りの介助 ○○円／目的地での付き添い 30分 ○○円
 【車椅子などの貸出】車椅子 ○○円／リクライニング車椅子 ○○円
 【総額の目安】自宅から 5km 先の病院まで片道で、およそ ○,○○○円
 【お支払い方法】現金／クレジットカード／その他`
@@ -719,7 +719,7 @@ export default function BusinessProfile() {
 
         <div className="card">
           <div className="border-b pb-2 mb-1">
-            <h2 className="text-lg font-bold text-slate-700">病院でのサポート</h2>
+            <h2 className="text-lg font-bold text-slate-700">行き先でのサポート</h2>
             <p className="text-sm text-slate-500 mt-1">
               検索結果と事業所の詳細に表示され、利用者はこの内容で事業所を絞り込めます。
               料金がかかる場合は、「料金情報」にも書いておいてください。

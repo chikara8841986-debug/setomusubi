@@ -15,7 +15,7 @@ const EQUIPMENT_MAP = [
   { key: 'has_female_caregiver', label: '女性介護者在籍' },
   { key: 'long_distance', label: '長距離対応' },
   { key: 'same_day', label: '当日対応' },
-  { key: 'escort_in_hospital', label: '病院内の付き添い' },
+  { key: 'escort_in_hospital', label: '目的地での付き添い' },
   { key: 'medicine_pickup', label: '処方箋の提出・薬の受け取り' },
   { key: 'relay_consultation', label: '医師の診察内容の伝達' },
 ] as const

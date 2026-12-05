@@ -1,7 +1,8 @@
 import type { Business } from '../types/database'
 
 /**
- * 事業所の「病院でのサポート」。事業所単位の項目（車ごとではない）。
+ * 事業所の「行き先でのサポート」。事業所単位の項目（車ごとではない）。
+ * 付き添いは病院に限らないため「目的地での付き添い」と表示する（列名 escort_in_hospital は当初の名残）。
  * 設定画面・検索結果・事業所の詳細・事業所一覧など、全画面でこの定義を使う。
  *
  *   label  … 設定画面や詳細で使う正式な名前
@@ -11,9 +12,9 @@ import type { Business } from '../types/database'
 export const HOSPITAL_SUPPORT_OPTIONS = [
   {
     key: 'escort_in_hospital',
-    label: '病院内の付き添い',
-    short: '院内付き添い',
-    detail: '受付・診察・会計などに付き添う',
+    label: '目的地での付き添い',
+    short: '目的地での付き添い',
+    detail: '病院の受付・診察・会計や、買い物・役所の手続きなどに付き添う',
   },
   {
     key: 'medicine_pickup',
