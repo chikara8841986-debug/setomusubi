@@ -28,6 +28,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   ct_invalid_driver: '担当者がこの事業所の従業員ではありません。画面を再読み込みしてください。',
   ct_invalid_customer: '利用者が台帳に見つかりませんでした。画面を再読み込みしてください。',
   ct_vehicle_required: '送迎の予定には、車を選んでください。',
+  ct_equipment_required: '送迎の予定には、車椅子の要否を選んでください。',
   'row-level security': 'この操作をする権限がありません。',
 }
 

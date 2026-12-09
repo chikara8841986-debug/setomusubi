@@ -77,16 +77,19 @@ export default function RideForm() {
   const [form, setForm] = useState<Form>(() => {
     let lastVehicle = ''
     try { lastVehicle = localStorage.getItem(LAST_VEHICLE_KEY) ?? '' } catch { /* 無視 */ }
+    const noVehicle = params.get('novehicle') === '1'
     return {
-      service_type: 'transport',
+      // 「車を使わない予定」から来たときは、お手伝い支援で始める
+      service_type: noVehicle ? 'assist' : 'transport',
       booker_type: 'self',
       booker_org: '',
       booker_name: '',
       booker_phone: '',
       ride_date: params.get('date') ?? todayJst(),
-      start_time: '09:00',
-      end_time: '10:00',
-      vehicle_id: lastVehicle,
+      // カレンダーの空いている所を押して来たときは、その時刻と車を入れておく
+      start_time: params.get('time') ?? '09:00',
+      end_time: fromMinutes(toMinutes(params.get('time') ?? '09:00') + 60),
+      vehicle_id: noVehicle ? '' : params.get('vehicle') ?? lastVehicle,
       // 自分で入れるときは本人が最初から選ばれた状態（入力の手間を増やさない）
       driver_member_id: myMemberId,
       customer_id: null,
@@ -113,6 +116,11 @@ export default function RideForm() {
   const [showSuggest, setShowSuggest] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // 5分刻みの時刻の基準（カレンダーで押した時刻。変更のときは今の時刻）
+  const [baseTime, setBaseTime] = useState(() => params.get('time') ?? '09:00')
+  const [freeTime, setFreeTime] = useState(false)
+  // 選んだ車・日にちの、ほかの予定・予約でふさがっている時間（自分の予定は除く）
+  const [busy, setBusy] = useState<Array<{ start: number; end: number }>>([])
 
   const activeVehicles = vehicles.filter((v) => v.active || v.id === form.vehicle_id)
   const activeMembers = members.filter((m) => m.active || m.id === form.driver_member_id)
@@ -123,12 +131,29 @@ export default function RideForm() {
   useEffect(() => {
     if (teamLoading || !isNew || vehicleDefaulted.current) return
     vehicleDefaulted.current = true
+    if (params.get('novehicle') === '1') return
     setForm((f) => {
       if (vehicles.some((v) => v.id === f.vehicle_id && v.active)) return f
       const first = vehicles.find((v) => v.active)
       return first ? { ...f, vehicle_id: first.id } : f
     })
-  }, [teamLoading, vehicles, isNew])
+  }, [teamLoading, vehicles, isNew, params])
+
+  useEffect(() => {
+    // 車を使わないときは busy を使わない（timeBusy・時刻の選択肢は車があるときだけ）
+    if (!form.vehicle_id || !form.ride_date) return
+    let q = supabase
+      .from('occupied_slots')
+      .select('start_time, end_time')
+      .eq('vehicle_id', form.vehicle_id)
+      .eq('date', form.ride_date)
+    if (!isNew) q = q.or(`ride_id.is.null,ride_id.neq.${id}`)
+    let cancelled = false
+    q.then(({ data }) => {
+      if (!cancelled) setBusy((data ?? []).map((b) => ({ start: toMinutes(b.start_time), end: toMinutes(b.end_time) })))
+    })
+    return () => { cancelled = true }
+  }, [form.vehicle_id, form.ride_date, isNew, id])
 
   // 利用者台帳（名前の候補に使う）
   useEffect(() => {
@@ -179,6 +204,7 @@ export default function RideForm() {
           dest_escort: data.dest_escort ?? '',
           notes: data.notes ?? '',
         })
+        setBaseTime(hm(data.start_time))
         setStatus(data.status)
         setRideDriverId(data.driver_member_id)
         setLoadingRide(false)
@@ -205,7 +231,8 @@ export default function RideForm() {
       customer_name: c.name,
       customer_phone: c.phone ?? f.customer_phone,
       pickup: f.pickup || c.address || '',
-      equipment: c.equipment ?? f.equipment,
+      // 先に選んだ「車椅子の要否」は上書きしない（違うときは画面で知らせる）
+      equipment: f.equipment || c.equipment || '',
     }))
     setShowSuggest(false)
   }
@@ -215,11 +242,35 @@ export default function RideForm() {
   const selectedVehicle = vehicles.find((v) => v.id === form.vehicle_id) ?? null
   const capacity = selectedVehicle?.companion_capacity ?? null
   const duration = toMinutes(form.end_time) - toMinutes(form.start_time)
+  const overlaps = (s: number, e: number) => busy.some((b) => s < b.end && e > b.start)
+  const timeBusy = !!form.vehicle_id && overlaps(toMinutes(form.start_time), toMinutes(form.end_time))
+  const timeOptions = useMemo(() => {
+    const b = toMinutes(baseTime)
+    const out: Array<{ value: string; label: string; disabled: boolean }> = []
+    for (let off = -30; off <= 30; off += 5) {
+      const m = b + off
+      if (m < 0 || m > 23 * 60 + 55) continue
+      const busyHere = busy.some((x) => m < x.end && m + 30 > x.start)
+      out.push({ value: fromMinutes(m), label: `${fromMinutes(m)}${off === 0 ? (isNew ? '（選んだ時刻）' : '（今の時刻）') : ''}${busyHere ? '（ほかの予定あり）' : ''}`, disabled: busyHere })
+    }
+    return out
+  }, [baseTime, busy, isNew])
+  const setStart = (v: string) => {
+    const keep = Math.max(duration, 30)
+    setForm((f) => ({ ...f, start_time: v, end_time: v ? fromMinutes(toMinutes(v) + keep) : f.end_time }))
+  }
+  const ledgerEquipMismatch = !!(selectedCustomer?.equipment && form.equipment && selectedCustomer.equipment !== form.equipment)
 
   const save = async (nextStatus?: 'scheduled' | 'done' | 'cancelled') => {
     setError('')
-    if (!form.customer_name.trim()) { setError('利用者のお名前を入れてください。'); return }
+    // 入力欄の上から順に確かめる
     if (isTransport && !form.vehicle_id) { setError('送迎の予定には、車を選んでください。'); return }
+    if (timeBusy && (nextStatus ?? status) !== 'cancelled') { setError('この時間、この車にはほかの予定・予約があります。時刻・かかる時間・車のどれかを変えてください。'); return }
+    if (isTransport && !form.equipment && (nextStatus ?? status) !== 'cancelled') {
+      setError('車椅子の要否を選んでください。')
+      return
+    }
+    if (!form.customer_name.trim()) { setError('利用者のお名前を入れてください。'); return }
     if (toMinutes(form.end_time) <= toMinutes(form.start_time)) { setError('終わる時刻は、始まる時刻より後にしてください。'); return }
 
     const finalStatus = nextStatus ?? status
@@ -311,100 +362,101 @@ export default function RideForm() {
 
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <fieldset disabled={readOnly || saving} className="space-y-4">
+          {/* 1. 車と日時（カレンダーで選んだ車・時刻が入っている） */}
           <section className="card space-y-4">
-            <h2 className="font-bold text-slate-800">依頼の内容</h2>
-            <div>
-              <label htmlFor="ride-service" className="label">サービス</label>
-              <select
-                id="ride-service"
-                className="input"
-                value={form.service_type}
-                onChange={(e) => set('service_type', e.target.value as ServiceType)}
-              >
-                {SERVICE_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-slate-800">車と日時</h2>
+              {form.vehicle_id && (
+                <Link to={`/calendar?${new URLSearchParams({ vehicle: form.vehicle_id, from: form.ride_date }).toString()}`} className="text-sm font-semibold text-brand-700 hover:underline">
+                  カレンダーで選び直す
+                </Link>
+              )}
             </div>
-            <fieldset>
-              <legend className="label">誰からの依頼か</legend>
-              <div className="flex flex-wrap gap-1.5">
-                {BOOKER_TYPES.map((o) => (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ride-vehicle" className="label">車 {isTransport && <span className="text-red-600">*</span>}</label>
+                <select id="ride-vehicle" className="input" value={form.vehicle_id} onChange={(e) => set('vehicle_id', e.target.value)}>
+                  {!isTransport && <option value="">車を使わない</option>}
+                  {activeVehicles.map((v) => <option key={v.id} value={v.id}>{v.name}{!v.active ? '（使っていない車）' : ''}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ride-date" className="label">日にち</label>
+                <input id="ride-date" type="date" className="input" value={form.ride_date} onChange={(e) => set('ride_date', e.target.value)} />
+                <p className="mt-1 text-xs text-slate-500">{form.ride_date && fmtDay(form.ride_date)}</p>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="ride-start" className="label">お迎えの時刻（5分単位）</label>
+              {form.vehicle_id && !freeTime ? (
+                <>
+                  <select id="ride-start" className="input font-semibold" value={form.start_time} onChange={(e) => setStart(e.target.value)}>
+                    {!timeOptions.some((o) => o.value === form.start_time) && <option value={form.start_time}>{form.start_time}</option>}
+                    {timeOptions.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">
+                    前後30分まで直せます。ほかの予定と重なる時刻は選べません。
+                    <button type="button" className="ml-1 font-semibold text-brand-700 hover:underline" onClick={() => setFreeTime(true)}>時刻を直接入れる</button>
+                  </p>
+                </>
+              ) : (
+                <input id="ride-start" type="time" step={300} className="input" value={form.start_time} onChange={(e) => setStart(e.target.value)} />
+              )}
+            </div>
+            <div>
+              <p className="label">かかる時間</p>
+              <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="かかる時間">
+                {DURATIONS.map((m) => (
                   <button
-                    key={o.value}
+                    key={m}
                     type="button"
-                    aria-pressed={form.booker_type === o.value}
-                    onClick={() => set('booker_type', o.value)}
-                    className={`rounded-full border px-3.5 py-2 text-sm font-medium ${form.booker_type === o.value ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                    aria-pressed={duration === m}
+                    onClick={() => set('end_time', fromMinutes(toMinutes(form.start_time) + m))}
+                    className={`rounded-lg border py-2 text-sm font-medium ${duration === m ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
                   >
-                    {o.label}
+                    {durationLabel(m)}
                   </button>
                 ))}
               </div>
-            </fieldset>
-            {form.booker_type !== 'self' && (
-              <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="ride-booker-org" className="label">所属（病院・施設・事業所名）</label>
-                  <input id="ride-booker-org" className="input" value={form.booker_org} onChange={(e) => set('booker_org', e.target.value)} maxLength={100} />
-                </div>
-                <div>
-                  <label htmlFor="ride-booker-name" className="label">担当者のお名前</label>
-                  <input id="ride-booker-name" className="input" value={form.booker_name} onChange={(e) => set('booker_name', e.target.value)} maxLength={60} placeholder={form.booker_type === 'family' ? '例: 山田 次郎（息子）' : '例: 鈴木 一郎'} />
-                </div>
-                <div>
-                  <label htmlFor="ride-booker-phone" className="label">担当者の連絡先</label>
-                  <input id="ride-booker-phone" type="tel" className="input" value={form.booker_phone} onChange={(e) => set('booker_phone', e.target.value)} maxLength={30} />
-                </div>
+              <div className="mt-2 flex items-center gap-2">
+                <label htmlFor="ride-end" className="shrink-0 text-sm text-slate-600">終わり（目安）</label>
+                <input id="ride-end" type="time" step={300} className="input max-w-[10rem]" value={form.end_time} onChange={(e) => set('end_time', e.target.value)} />
               </div>
+            </div>
+            {timeBusy && (
+              <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+                この時間、この車にはほかの予定・予約があります。このままでは保存できません。時刻・かかる時間・車のどれかを変えてください。
+              </p>
             )}
           </section>
 
-          <section className="card space-y-4">
-            <h2 className="font-bold text-slate-800">いつ</h2>
-            <div>
-              <label htmlFor="ride-date" className="label">日にち</label>
-              <input id="ride-date" type="date" className="input" value={form.ride_date} onChange={(e) => set('ride_date', e.target.value)} />
-              <p className="mt-1 text-xs text-slate-500">{form.ride_date && fmtDay(form.ride_date)}</p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="ride-start" className="label">お迎え</label>
-                <input
-                  id="ride-start"
-                  type="time"
-                  step={300}
-                  className="input"
-                  value={form.start_time}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    const keep = Math.max(duration, 30)
-                    setForm((f) => ({ ...f, start_time: v, end_time: v ? fromMinutes(toMinutes(v) + keep) : f.end_time }))
-                  }}
-                />
-              </div>
-              <div>
-                <label htmlFor="ride-end" className="label">終わり（目安）</label>
-                <input id="ride-end" type="time" step={300} className="input" value={form.end_time} onChange={(e) => set('end_time', e.target.value)} />
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="かかる時間">
-              {DURATIONS.map((m) => (
+          {/* 2. 車椅子の要否（名前より先に確認する） */}
+          <section className="card space-y-3">
+            <h2 className="font-bold text-slate-800">車椅子の要否 {isTransport && <span className="text-red-600">*</span>}</h2>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="車椅子の要否">
+              {EQUIPMENT_OPTIONS.map((o) => (
                 <button
-                  key={m}
+                  key={o.value}
                   type="button"
-                  aria-pressed={duration === m}
-                  onClick={() => set('end_time', fromMinutes(toMinutes(form.start_time) + m))}
-                  className={`rounded-lg border py-2 text-sm font-medium ${duration === m ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                  aria-pressed={form.equipment === o.value}
+                  onClick={() => set('equipment', form.equipment === o.value ? '' : o.value)}
+                  className={`rounded-xl border px-3 py-3 text-sm font-semibold ${form.equipment === o.value ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
                 >
-                  {durationLabel(m)}
+                  {o.label}
                 </button>
               ))}
             </div>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.equipment_rental} onChange={(e) => set('equipment_rental', e.target.checked)} />
+              車椅子などを貸し出す
+            </label>
           </section>
 
+          {/* 3. 利用者 */}
           <section className="card space-y-4">
-            <h2 className="font-bold text-slate-800">誰を</h2>
+            <h2 className="font-bold text-slate-800">利用者</h2>
             <div className="relative">
-              <label htmlFor="ride-customer" className="label">利用者のお名前 <span className="text-red-600">*</span></label>
+              <label htmlFor="ride-customer" className="label">お名前 <span className="text-red-600">*</span></label>
               <input
                 id="ride-customer"
                 className="input"
@@ -429,17 +481,20 @@ export default function RideForm() {
                         className="block w-full px-4 py-2.5 text-left hover:bg-brand-50"
                       >
                         <span className="font-semibold text-slate-800">{c.name}</span>
-                        <span className="ml-2 text-xs text-slate-500">{[c.phone, c.address].filter(Boolean).join('・')}</span>
+                        <span className="ml-2 text-xs text-slate-500">{[c.phone, c.address, c.equipment && equipmentLabel(c.equipment)].filter(Boolean).join('・')}</span>
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
               <p className="mt-1 text-xs text-slate-500">
-                {selectedCustomer
-                  ? '台帳の利用者です。'
-                  : '台帳にない名前は、保存すると自動で台帳に追加されます。'}
+                {selectedCustomer ? '台帳の利用者です。' : '台帳にない名前は、保存すると自動で台帳に追加されます。'}
               </p>
+              {ledgerEquipMismatch && (
+                <p className="mt-2 rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" role="alert">
+                  台帳では「{equipmentLabel(selectedCustomer!.equipment!)}」です（要確認）
+                </p>
+              )}
               {selectedCustomer?.notes && (
                 <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   <span className="font-semibold">台帳の注意点:</span> {selectedCustomer.notes}
@@ -450,66 +505,60 @@ export default function RideForm() {
               <label htmlFor="ride-phone" className="label">電話番号</label>
               <input id="ride-phone" type="tel" className="input" value={form.customer_phone} onChange={(e) => set('customer_phone', e.target.value)} maxLength={30} />
             </div>
-            <fieldset>
-              <legend className="label">乗り方</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {EQUIPMENT_OPTIONS.map((o) => (
-                  <button
-                    key={o.value}
-                    type="button"
-                    aria-pressed={form.equipment === o.value}
-                    onClick={() => set('equipment', form.equipment === o.value ? '' : o.value)}
-                    className={`rounded-xl border px-3 py-2.5 text-sm font-medium ${form.equipment === o.value ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.equipment_rental} onChange={(e) => set('equipment_rental', e.target.checked)} />
-              車椅子などを貸し出す
-            </label>
-            <div>
-              <p className="label">付き添いの人数</p>
-              <div className="flex gap-1.5" role="group" aria-label="付き添いの人数">
-                {[0, 1, 2, 3, 4].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={form.companion_count === n}
-                    onClick={() => set('companion_count', n)}
-                    className={`flex-1 rounded-lg border py-2 text-sm font-medium ${form.companion_count === n ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
-                  >
-                    {n === 0 ? 'なし' : `${n}人`}
-                  </button>
-                ))}
-              </div>
-              {capacity != null && form.companion_count > capacity && (
-                <p className="mt-1 text-sm text-amber-800">選んだ車は、付き添いが{capacity}人までです。</p>
-              )}
-            </div>
           </section>
 
+          {/* 4. 予約者 */}
+          <section className="card space-y-3">
+            <h2 className="font-bold text-slate-800">予約者（誰からの依頼か）</h2>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="予約者">
+              {BOOKER_TYPES.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  aria-pressed={form.booker_type === o.value}
+                  onClick={() => set('booker_type', o.value)}
+                  className={`rounded-full border px-3.5 py-2 text-sm font-medium ${form.booker_type === o.value ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            {form.booker_type !== 'self' && (
+              <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="ride-booker-org" className="label">所属（病院・施設・事業所名）</label>
+                  <input id="ride-booker-org" className="input" value={form.booker_org} onChange={(e) => set('booker_org', e.target.value)} maxLength={100} />
+                </div>
+                <div>
+                  <label htmlFor="ride-booker-name" className="label">担当者のお名前</label>
+                  <input id="ride-booker-name" className="input" value={form.booker_name} onChange={(e) => set('booker_name', e.target.value)} maxLength={60} placeholder={form.booker_type === 'family' ? '例: 山田 次郎（息子）' : '例: 鈴木 一郎'} />
+                </div>
+                <div>
+                  <label htmlFor="ride-booker-phone" className="label">担当者の連絡先</label>
+                  <input id="ride-booker-phone" type="tel" className="input" value={form.booker_phone} onChange={(e) => set('booker_phone', e.target.value)} maxLength={30} />
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* 5. 迎え先・送り先 */}
           <section className="card space-y-4">
-            <h2 className="font-bold text-slate-800">どこからどこへ</h2>
+            <h2 className="font-bold text-slate-800">迎え先・送り先</h2>
             <div>
-              <label htmlFor="ride-pickup" className="label">お迎え場所</label>
-              <input id="ride-pickup" className="input" value={form.pickup} onChange={(e) => set('pickup', e.target.value)} maxLength={300} placeholder="ご自宅の住所など" />
+              <label htmlFor="ride-pickup" className="label">迎え先</label>
+              <input id="ride-pickup" className="input" value={form.pickup} onChange={(e) => set('pickup', e.target.value)} maxLength={300} placeholder="ご自宅の住所、病院名など" />
             </div>
             <div>
-              <label htmlFor="ride-dest" className="label">行き先</label>
-              <input id="ride-dest" className="input" value={form.destination} onChange={(e) => set('destination', e.target.value)} maxLength={300} placeholder="病院名など" />
+              <label htmlFor="ride-ward" className="label">迎え先の病棟・部屋</label>
+              <input id="ride-ward" className="input" value={form.pickup_ward} onChange={(e) => set('pickup_ward', e.target.value)} maxLength={100} placeholder="例: 3階東病棟 305号室" />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="ride-ward" className="label">お迎えの病棟・部屋</label>
-                <input id="ride-ward" className="input" value={form.pickup_ward} onChange={(e) => set('pickup_ward', e.target.value)} maxLength={100} placeholder="例: 3階東病棟 305号室" />
-              </div>
-              <div>
-                <label htmlFor="ride-waypoints" className="label">経由地</label>
-                <input id="ride-waypoints" className="input" value={form.waypoints} onChange={(e) => set('waypoints', e.target.value)} maxLength={300} placeholder="例: 〇〇薬局" />
-              </div>
+            <div>
+              <label htmlFor="ride-dest" className="label">送り先</label>
+              <input id="ride-dest" className="input" value={form.destination} onChange={(e) => set('destination', e.target.value)} maxLength={300} placeholder="病院名、ご自宅など" />
+            </div>
+            <div>
+              <label htmlFor="ride-waypoints" className="label">経由地</label>
+              <input id="ride-waypoints" className="input" value={form.waypoints} onChange={(e) => set('waypoints', e.target.value)} maxLength={300} placeholder="例: 〇〇薬局" />
             </div>
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.round_trip} onChange={(e) => set('round_trip', e.target.checked)} />
@@ -517,8 +566,40 @@ export default function RideForm() {
             </label>
           </section>
 
+          {/* 6. 備考 */}
+          <section className="card space-y-2">
+            <label htmlFor="ride-notes" className="block font-bold text-slate-800">備考</label>
+            <textarea id="ride-notes" rows={3} className="input" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} placeholder="気をつけること、伝えておきたいことなど" />
+          </section>
+
+          {/* 7. そのほか（必要なときだけ変える） */}
           <section className="card space-y-4">
-            <h2 className="font-bold text-slate-800">介助</h2>
+            <div>
+              <h2 className="font-bold text-slate-800">そのほか</h2>
+              <p className="text-xs text-slate-500">必要なときだけ変えてください。</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ride-driver" className="label">担当（ドライバー）</label>
+                <select id="ride-driver" className="input" value={form.driver_member_id} onChange={(e) => set('driver_member_id', e.target.value)} disabled={isDriver}>
+                  {!isDriver && <option value="">未割り当て</option>}
+                  {activeMembers.map((m) => <option key={m.id} value={m.id}>{m.display_name}（{roleLabel(m.role)}）</option>)}
+                </select>
+                {isDriver && <p className="mt-1 text-xs text-slate-500">ドライバーは、自分が担当の予定を登録できます。</p>}
+              </div>
+              <div>
+                <label htmlFor="ride-service" className="label">サービス</label>
+                <select
+                  id="ride-service"
+                  className="input"
+                  value={form.service_type}
+                  onChange={(e) => set('service_type', e.target.value as ServiceType)}
+                >
+                  {SERVICE_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+                {!isTransport && <p className="mt-1 text-xs text-slate-500">送迎以外は、上の「車」で「車を使わない」を選べます。</p>}
+              </div>
+            </div>
             <fieldset>
               <legend className="label">介助の程度</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -551,37 +632,24 @@ export default function RideForm() {
                 ))}
               </div>
             </fieldset>
-          </section>
-
-          <section className="card space-y-4">
-            <h2 className="font-bold text-slate-800">車と担当</h2>
             <div>
-              <label htmlFor="ride-vehicle" className="label">車 {isTransport && <span className="text-red-600">*</span>}</label>
-              <select id="ride-vehicle" className="input" value={form.vehicle_id} onChange={(e) => set('vehicle_id', e.target.value)}>
-                {!isTransport && <option value="">車を使わない</option>}
-                {activeVehicles.map((v) => <option key={v.id} value={v.id}>{v.name}{!v.active ? '（使っていない車）' : ''}</option>)}
-              </select>
-              {!isTransport && <p className="mt-1 text-xs text-slate-500">車を使う場合だけ選んでください。選んだ車は、この時間ほかの予定を入れられなくなります。</p>}
-            </div>
-            <div>
-              <label htmlFor="ride-driver" className="label">担当（ドライバー）</label>
-              <select
-                id="ride-driver"
-                className="input"
-                value={form.driver_member_id}
-                onChange={(e) => set('driver_member_id', e.target.value)}
-                disabled={isDriver}
-              >
-                {!isDriver && <option value="">未割り当て</option>}
-                {activeMembers.map((m) => (
-                  <option key={m.id} value={m.id}>{m.display_name}（{roleLabel(m.role)}）</option>
+              <p className="label">一緒に乗る付き添いの人数</p>
+              <div className="flex gap-1.5" role="group" aria-label="一緒に乗る付き添いの人数">
+                {[0, 1, 2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={form.companion_count === n}
+                    onClick={() => set('companion_count', n)}
+                    className={`flex-1 rounded-lg border py-2 text-sm font-medium ${form.companion_count === n ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                  >
+                    {n === 0 ? 'なし' : `${n}人`}
+                  </button>
                 ))}
-              </select>
-              {isDriver && <p className="mt-1 text-xs text-slate-500">ドライバーは、自分が担当の予定を登録できます。</p>}
-            </div>
-            <div>
-              <label htmlFor="ride-notes" className="label">メモ</label>
-              <textarea id="ride-notes" rows={3} className="input" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} placeholder="気をつけること、伝えておきたいことなど" />
+              </div>
+              {capacity != null && form.companion_count > capacity && (
+                <p className="mt-1 text-sm text-amber-800">選んだ車は、付き添いが{capacity}人までです。</p>
+              )}
             </div>
           </section>
         </fieldset>

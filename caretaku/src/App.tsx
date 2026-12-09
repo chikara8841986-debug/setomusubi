@@ -12,6 +12,7 @@ import Reset from './pages/Reset'
 import RideForm from './pages/RideForm'
 import Customers from './pages/Customers'
 import Vehicles from './pages/Vehicles'
+import Calendar from './pages/Calendar'
 
 const TITLES: Record<string, string> = {
   '/login': 'ログイン',
@@ -20,6 +21,7 @@ const TITLES: Record<string, string> = {
   '/rides/new': '予定を追加',
   '/rides': '予定',
   '/customers': '利用者台帳',
+  '/calendar': 'カレンダー',
   '/vehicles': '車両',
   '/forgot': 'パスワードの再設定',
   '/reset': 'パスワードの再設定',
@@ -88,6 +90,7 @@ export default function App() {
           <Route path="rides/new" element={<RequireMember><RideForm /></RequireMember>} />
           <Route path="rides/:id" element={<RequireMember><RideForm /></RequireMember>} />
           <Route path="customers" element={<RequireMember><Customers /></RequireMember>} />
+          <Route path="calendar" element={<RequireMember><Calendar /></RequireMember>} />
           <Route
             path="vehicles"
             element={

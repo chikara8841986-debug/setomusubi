@@ -9,6 +9,7 @@ export default function Layout() {
   const isAdmin = current?.role === 'admin'
   const nav = [
     { to: '/', label: '予定', end: true, show: !!current },
+    { to: '/calendar', label: 'カレンダー', end: false, show: !!current },
     { to: '/customers', label: '利用者', end: false, show: !!current },
     { to: '/vehicles', label: '車両', end: false, show: isAdmin },
     { to: '/members', label: '従業員', end: false, show: isAdmin },
@@ -38,14 +39,14 @@ export default function Layout() {
           </button>
         </div>
         {nav.length > 1 && (
-          <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-2 pb-2" aria-label="メニュー">
+          <nav className="mx-auto flex max-w-3xl gap-1 px-2 pb-2" aria-label="メニュー">
             {nav.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
                 end={n.end}
                 className={({ isActive }) =>
-                  `shrink-0 rounded-lg px-4 py-2 text-sm font-semibold ${
+                  `flex-auto whitespace-nowrap rounded-lg px-1.5 py-2 text-center text-[13px] font-semibold sm:flex-none sm:px-4 sm:text-sm ${
                     isActive ? 'bg-white text-brand-700' : 'text-brand-100 hover:bg-brand-600 hover:text-white'
                   }`
                 }

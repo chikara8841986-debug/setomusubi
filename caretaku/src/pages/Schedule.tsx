@@ -3,9 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useTeam } from '../lib/useTeam'
-import { equipmentLabel } from '../lib/equipment'
 import { fmtDay, hm, shiftDate, todayJst, weekDates } from '../lib/dates'
 import { bookerLabel, serviceLabel } from '../lib/rideOptions'
+import EquipmentTag from '../components/EquipmentTag'
 
 export type RideRow = {
   id: string
@@ -22,6 +22,7 @@ export type RideRow = {
   dest_escort: string | null
   care_level: string | null
   companion_count: number
+  equipment_rental: boolean
   customer_name: string
   pickup: string | null
   destination: string | null
@@ -61,7 +62,7 @@ export default function Schedule() {
     setError('')
     const { data, error: err } = await supabase
       .from('ct_rides')
-      .select('id, ride_date, start_time, end_time, vehicle_id, driver_member_id, customer_name, pickup, destination, equipment, notes, status, service_type, booker_type, booker_org, booker_name, round_trip, dest_escort, care_level, companion_count')
+      .select('id, ride_date, start_time, end_time, vehicle_id, driver_member_id, customer_name, pickup, destination, equipment, notes, status, service_type, booker_type, booker_org, booker_name, round_trip, dest_escort, care_level, companion_count, equipment_rental')
       .eq('business_id', businessId)
       .gte('ride_date', week[0])
       .lte('ride_date', week[6])
@@ -148,7 +149,7 @@ export default function Schedule() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold text-slate-800">{fmtDay(date)}の予定</h1>
-          <Link to={`/rides/new?date=${date}`} className="btn-primary px-4 py-2.5 text-sm">＋ 予定を追加</Link>
+          <Link to={`/calendar?from=${date < todayJst() ? todayJst() : date}`} className="btn-primary px-4 py-2.5 text-sm">＋ 予定を追加</Link>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
           <label className="flex items-center gap-2">
@@ -206,11 +207,9 @@ export default function Schedule() {
                           </p>
                         )}
                       </div>
-                      {r.equipment && (
-                        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                          {equipmentLabel(r.equipment, true)}
-                        </span>
-                      )}
+                      <div className="shrink-0">
+                        <EquipmentTag equipment={r.equipment} rental={r.equipment_rental} serviceType={r.service_type} />
+                      </div>
                     </div>
                     {(r.round_trip || r.dest_escort === 'escort' || r.care_level === 'physical' || r.companion_count > 0) && (
                       <div className="mt-2 flex flex-wrap gap-1">

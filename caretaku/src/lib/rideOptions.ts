@@ -1,7 +1,7 @@
 // 予定の選択肢（DB: ct_rides の各列）。ハコビテの予約で使っている入力欄を、他の事業所でも使える形にそろえたもの。
 
 export type BookerType = 'self' | 'family' | 'msw' | 'care_manager' | 'facility' | 'other_business' | 'other'
-export type ServiceType = 'transport' | 'shopping' | 'assist' | 'safety_check' | 'other'
+export type ServiceType = 'transport' | 'assist' | 'safety_check' | 'other'
 export type CareLevel = 'boarding' | 'physical'
 export type DestEscort = 'none' | 'escort'
 
@@ -17,7 +17,6 @@ export const BOOKER_TYPES: ReadonlyArray<{ value: BookerType; label: string }> =
 
 export const SERVICE_TYPES: ReadonlyArray<{ value: ServiceType; label: string }> = [
   { value: 'transport', label: '介護タクシー（送迎）' },
-  { value: 'shopping', label: '買い物代行' },
   { value: 'assist', label: 'お手伝い支援' },
   { value: 'safety_check', label: '安否確認' },
   { value: 'other', label: 'その他' },
