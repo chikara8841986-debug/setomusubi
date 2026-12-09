@@ -4,11 +4,12 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
+import type { UserRole } from '../types/database'
 
 const NAME_MAX = 100
 const BODY_MAX = 3000
 
-function homeForRole(role: 'business' | 'msw' | 'admin' | 'personal' | null): string {
+function homeForRole(role: UserRole | null): string {
   if (role === 'business') return '/business/calendar'
   if (role === 'msw') return '/msw/search'
   if (role === 'admin') return '/admin/approvals'

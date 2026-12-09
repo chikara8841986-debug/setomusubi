@@ -30,6 +30,13 @@ export default function Login() {
 
       if (!profile) throw new Error('プロフィールが見つかりません')
 
+      // ケアタク（事業所の業務管理アプリ）の従業員アカウントは、せとむすびの画面を持たない
+      if (profile.role === 'staff') {
+        await supabase.auth.signOut()
+        setError('このアカウントは、事業所の業務管理アプリ「ケアタク」用です。せとむすびにはログインできません。')
+        return
+      }
+
       if (profile.role === 'business') navigate('/business/calendar')
       else if (profile.role === 'msw') navigate('/msw/search')
       else if (profile.role === 'admin') navigate('/admin/approvals')

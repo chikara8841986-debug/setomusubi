@@ -1,4 +1,4 @@
-export type UserRole = 'business' | 'msw' | 'admin' | 'personal'
+export type UserRole = 'business' | 'msw' | 'admin' | 'personal' | 'staff'
 
 export type Equipment = 'ambulatory' | 'wheelchair' | 'reclining_wheelchair' | 'stretcher'
 
