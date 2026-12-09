@@ -5,14 +5,23 @@ import { useAuth } from '../contexts/AuthContext'
 import { useTeam } from '../lib/useTeam'
 import { equipmentLabel } from '../lib/equipment'
 import { fmtDay, hm, shiftDate, todayJst, weekDates } from '../lib/dates'
+import { bookerLabel, serviceLabel } from '../lib/rideOptions'
 
 export type RideRow = {
   id: string
   ride_date: string
   start_time: string
   end_time: string
-  vehicle_id: string
+  vehicle_id: string | null
   driver_member_id: string | null
+  service_type: string
+  booker_type: string
+  booker_org: string | null
+  booker_name: string | null
+  round_trip: boolean
+  dest_escort: string | null
+  care_level: string | null
+  companion_count: number
   customer_name: string
   pickup: string | null
   destination: string | null
@@ -52,7 +61,7 @@ export default function Schedule() {
     setError('')
     const { data, error: err } = await supabase
       .from('ct_rides')
-      .select('id, ride_date, start_time, end_time, vehicle_id, driver_member_id, customer_name, pickup, destination, equipment, notes, status')
+      .select('id, ride_date, start_time, end_time, vehicle_id, driver_member_id, customer_name, pickup, destination, equipment, notes, status, service_type, booker_type, booker_org, booker_name, round_trip, dest_escort, care_level, companion_count')
       .eq('business_id', businessId)
       .gte('ride_date', week[0])
       .lte('ride_date', week[6])
@@ -65,7 +74,7 @@ export default function Schedule() {
 
   useEffect(() => { void load() }, [load])
 
-  const vehicleName = (id: string) => vehicles.find((v) => v.id === id)?.name ?? '（不明な車）'
+  const vehicleName = (id: string | null) => (id ? vehicles.find((v) => v.id === id)?.name ?? '（不明な車）' : '使わない')
   const memberName = (id: string | null) => (id ? members.find((m) => m.id === id)?.display_name ?? '（不明）' : null)
 
   const visible = (r: RideRow) =>
@@ -187,7 +196,10 @@ export default function Schedule() {
                           {r.status === 'done' && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">運行済み</span>}
                           {r.status === 'cancelled' && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700">取り消し</span>}
                         </p>
-                        <p className="mt-0.5 truncate text-base font-bold text-slate-800">{r.customer_name} 様</p>
+                        <p className="mt-0.5 truncate text-base font-bold text-slate-800">
+                          {r.service_type !== 'transport' && <span className="mr-1.5 rounded bg-violet-100 px-1.5 py-0.5 align-middle text-xs font-semibold text-violet-800">{serviceLabel(r.service_type)}</span>}
+                          {r.customer_name} 様
+                        </p>
                         {(r.pickup || r.destination) && (
                           <p className="mt-0.5 text-sm text-slate-600">
                             {r.pickup || '（お迎え場所未入力）'} → {r.destination || '（行き先未入力）'}
@@ -200,6 +212,19 @@ export default function Schedule() {
                         </span>
                       )}
                     </div>
+                    {(r.round_trip || r.dest_escort === 'escort' || r.care_level === 'physical' || r.companion_count > 0) && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {r.round_trip && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-800">往復</span>}
+                        {r.dest_escort === 'escort' && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">院内付き添い</span>}
+                        {r.care_level === 'physical' && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">身体介護</span>}
+                        {r.companion_count > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">付き添い{r.companion_count}人</span>}
+                      </div>
+                    )}
+                    {r.booker_type !== 'self' && (
+                      <p className="mt-1.5 text-sm text-slate-600">
+                        依頼: {[r.booker_org, r.booker_name].filter(Boolean).join(' ') || '—'}（{bookerLabel(r.booker_type)}）
+                      </p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                       <span className="text-slate-600">車: {vehicleName(r.vehicle_id)}</span>
                       {driver

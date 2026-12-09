@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -8,6 +8,8 @@ import { EQUIPMENT_OPTIONS, equipmentLabel } from '../lib/equipment'
 import type { Equipment } from '../lib/equipment'
 import { fmtDay, fromMinutes, hm, toMinutes, todayJst } from '../lib/dates'
 import { ctErrorMessage, roleLabel } from '../lib/roles'
+import { BOOKER_TYPES, CARE_LEVELS, DEST_ESCORTS, SERVICE_TYPES } from '../lib/rideOptions'
+import type { BookerType, CareLevel, DestEscort, ServiceType } from '../lib/rideOptions'
 
 type Customer = {
   id: string
@@ -20,6 +22,11 @@ type Customer = {
 }
 
 type Form = {
+  service_type: ServiceType
+  booker_type: BookerType
+  booker_org: string
+  booker_name: string
+  booker_phone: string
   ride_date: string
   start_time: string
   end_time: string
@@ -31,6 +38,13 @@ type Form = {
   pickup: string
   destination: string
   equipment: Equipment | ''
+  equipment_rental: boolean
+  companion_count: number
+  pickup_ward: string
+  waypoints: string
+  round_trip: boolean
+  care_level: CareLevel | ''
+  dest_escort: DestEscort | ''
   notes: string
 }
 
@@ -64,6 +78,11 @@ export default function RideForm() {
     let lastVehicle = ''
     try { lastVehicle = localStorage.getItem(LAST_VEHICLE_KEY) ?? '' } catch { /* 無視 */ }
     return {
+      service_type: 'transport',
+      booker_type: 'self',
+      booker_org: '',
+      booker_name: '',
+      booker_phone: '',
       ride_date: params.get('date') ?? todayJst(),
       start_time: '09:00',
       end_time: '10:00',
@@ -76,6 +95,13 @@ export default function RideForm() {
       pickup: '',
       destination: '',
       equipment: '',
+      equipment_rental: false,
+      companion_count: 0,
+      pickup_ward: '',
+      waypoints: '',
+      round_trip: false,
+      care_level: '',
+      dest_escort: '',
       notes: '',
     }
   })
@@ -91,14 +117,18 @@ export default function RideForm() {
   const activeVehicles = vehicles.filter((v) => v.active || v.id === form.vehicle_id)
   const activeMembers = members.filter((m) => m.active || m.id === form.driver_member_id)
 
-  // 前回使った車が今は無い場合は、最初の車にする
+  // 前回使った車が今は無い場合は、最初の車にする（画面を開いたときに1回だけ。
+  // あとで「車を使わない」を選んだときに勝手に戻さないため）
+  const vehicleDefaulted = useRef(false)
   useEffect(() => {
-    if (teamLoading || !isNew) return
-    if (!vehicles.some((v) => v.id === form.vehicle_id && v.active)) {
+    if (teamLoading || !isNew || vehicleDefaulted.current) return
+    vehicleDefaulted.current = true
+    setForm((f) => {
+      if (vehicles.some((v) => v.id === f.vehicle_id && v.active)) return f
       const first = vehicles.find((v) => v.active)
-      if (first) setForm((f) => ({ ...f, vehicle_id: first.id }))
-    }
-  }, [teamLoading, vehicles, isNew, form.vehicle_id])
+      return first ? { ...f, vehicle_id: first.id } : f
+    })
+  }, [teamLoading, vehicles, isNew])
 
   // 利用者台帳（名前の候補に使う）
   useEffect(() => {
@@ -124,6 +154,11 @@ export default function RideForm() {
       .then(({ data }) => {
         if (!data) { setNotFound(true); setLoadingRide(false); return }
         setForm({
+          service_type: data.service_type ?? 'transport',
+          booker_type: data.booker_type ?? 'self',
+          booker_org: data.booker_org ?? '',
+          booker_name: data.booker_name ?? '',
+          booker_phone: data.booker_phone ?? '',
           ride_date: data.ride_date,
           start_time: hm(data.start_time),
           end_time: hm(data.end_time),
@@ -135,6 +170,13 @@ export default function RideForm() {
           pickup: data.pickup ?? '',
           destination: data.destination ?? '',
           equipment: data.equipment ?? '',
+          equipment_rental: !!data.equipment_rental,
+          companion_count: data.companion_count ?? 0,
+          pickup_ward: data.pickup_ward ?? '',
+          waypoints: data.waypoints ?? '',
+          round_trip: !!data.round_trip,
+          care_level: data.care_level ?? '',
+          dest_escort: data.dest_escort ?? '',
           notes: data.notes ?? '',
         })
         setStatus(data.status)
@@ -169,12 +211,15 @@ export default function RideForm() {
   }
 
   const selectedCustomer = customers.find((c) => c.id === form.customer_id) ?? null
+  const isTransport = form.service_type === 'transport'
+  const selectedVehicle = vehicles.find((v) => v.id === form.vehicle_id) ?? null
+  const capacity = selectedVehicle?.companion_capacity ?? null
   const duration = toMinutes(form.end_time) - toMinutes(form.start_time)
 
   const save = async (nextStatus?: 'scheduled' | 'done' | 'cancelled') => {
     setError('')
     if (!form.customer_name.trim()) { setError('利用者のお名前を入れてください。'); return }
-    if (!form.vehicle_id) { setError('車を選んでください。'); return }
+    if (isTransport && !form.vehicle_id) { setError('送迎の予定には、車を選んでください。'); return }
     if (toMinutes(form.end_time) <= toMinutes(form.start_time)) { setError('終わる時刻は、始まる時刻より後にしてください。'); return }
 
     const finalStatus = nextStatus ?? status
@@ -200,12 +245,18 @@ export default function RideForm() {
     }
 
     setSaving(true)
+    const isSelf = form.booker_type === 'self'
     const row = {
       business_id: businessId,
+      service_type: form.service_type,
+      booker_type: form.booker_type,
+      booker_org: isSelf ? null : form.booker_org.trim() || null,
+      booker_name: isSelf ? null : form.booker_name.trim() || null,
+      booker_phone: isSelf ? null : form.booker_phone.trim() || null,
       ride_date: form.ride_date,
       start_time: form.start_time,
       end_time: form.end_time,
-      vehicle_id: form.vehicle_id,
+      vehicle_id: form.vehicle_id || null,
       driver_member_id: form.driver_member_id || null,
       customer_id: form.customer_id,
       customer_name: form.customer_name.trim(),
@@ -213,6 +264,13 @@ export default function RideForm() {
       pickup: form.pickup.trim() || null,
       destination: form.destination.trim() || null,
       equipment: form.equipment || null,
+      equipment_rental: form.equipment_rental,
+      companion_count: form.companion_count,
+      pickup_ward: form.pickup_ward.trim() || null,
+      waypoints: form.waypoints.trim() || null,
+      round_trip: form.round_trip,
+      care_level: form.care_level || null,
+      dest_escort: form.dest_escort || null,
       notes: form.notes.trim() || null,
       status: finalStatus,
     }
@@ -253,6 +311,53 @@ export default function RideForm() {
 
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <fieldset disabled={readOnly || saving} className="space-y-4">
+          <section className="card space-y-4">
+            <h2 className="font-bold text-slate-800">依頼の内容</h2>
+            <div>
+              <label htmlFor="ride-service" className="label">サービス</label>
+              <select
+                id="ride-service"
+                className="input"
+                value={form.service_type}
+                onChange={(e) => set('service_type', e.target.value as ServiceType)}
+              >
+                {SERVICE_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <fieldset>
+              <legend className="label">誰からの依頼か</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {BOOKER_TYPES.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={form.booker_type === o.value}
+                    onClick={() => set('booker_type', o.value)}
+                    className={`rounded-full border px-3.5 py-2 text-sm font-medium ${form.booker_type === o.value ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            {form.booker_type !== 'self' && (
+              <div className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="ride-booker-org" className="label">所属（病院・施設・事業所名）</label>
+                  <input id="ride-booker-org" className="input" value={form.booker_org} onChange={(e) => set('booker_org', e.target.value)} maxLength={100} />
+                </div>
+                <div>
+                  <label htmlFor="ride-booker-name" className="label">担当者のお名前</label>
+                  <input id="ride-booker-name" className="input" value={form.booker_name} onChange={(e) => set('booker_name', e.target.value)} maxLength={60} placeholder={form.booker_type === 'family' ? '例: 山田 次郎（息子）' : '例: 鈴木 一郎'} />
+                </div>
+                <div>
+                  <label htmlFor="ride-booker-phone" className="label">担当者の連絡先</label>
+                  <input id="ride-booker-phone" type="tel" className="input" value={form.booker_phone} onChange={(e) => set('booker_phone', e.target.value)} maxLength={30} />
+                </div>
+              </div>
+            )}
+          </section>
+
           <section className="card space-y-4">
             <h2 className="font-bold text-slate-800">いつ</h2>
             <div>
@@ -361,6 +466,29 @@ export default function RideForm() {
                 ))}
               </div>
             </fieldset>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.equipment_rental} onChange={(e) => set('equipment_rental', e.target.checked)} />
+              車椅子などを貸し出す
+            </label>
+            <div>
+              <p className="label">付き添いの人数</p>
+              <div className="flex gap-1.5" role="group" aria-label="付き添いの人数">
+                {[0, 1, 2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={form.companion_count === n}
+                    onClick={() => set('companion_count', n)}
+                    className={`flex-1 rounded-lg border py-2 text-sm font-medium ${form.companion_count === n ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                  >
+                    {n === 0 ? 'なし' : `${n}人`}
+                  </button>
+                ))}
+              </div>
+              {capacity != null && form.companion_count > capacity && (
+                <p className="mt-1 text-sm text-amber-800">選んだ車は、付き添いが{capacity}人までです。</p>
+              )}
+            </div>
           </section>
 
           <section className="card space-y-4">
@@ -373,15 +501,67 @@ export default function RideForm() {
               <label htmlFor="ride-dest" className="label">行き先</label>
               <input id="ride-dest" className="input" value={form.destination} onChange={(e) => set('destination', e.target.value)} maxLength={300} placeholder="病院名など" />
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ride-ward" className="label">お迎えの病棟・部屋</label>
+                <input id="ride-ward" className="input" value={form.pickup_ward} onChange={(e) => set('pickup_ward', e.target.value)} maxLength={100} placeholder="例: 3階東病棟 305号室" />
+              </div>
+              <div>
+                <label htmlFor="ride-waypoints" className="label">経由地</label>
+                <input id="ride-waypoints" className="input" value={form.waypoints} onChange={(e) => set('waypoints', e.target.value)} maxLength={300} placeholder="例: 〇〇薬局" />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={form.round_trip} onChange={(e) => set('round_trip', e.target.checked)} />
+              往復（帰りも乗る）
+            </label>
+          </section>
+
+          <section className="card space-y-4">
+            <h2 className="font-bold text-slate-800">介助</h2>
+            <fieldset>
+              <legend className="label">介助の程度</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {CARE_LEVELS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={form.care_level === o.value}
+                    onClick={() => set('care_level', form.care_level === o.value ? '' : o.value)}
+                    className={`rounded-xl border px-3 py-2.5 text-sm font-medium ${form.care_level === o.value ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="label">目的地での付き添い</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {DEST_ESCORTS.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={form.dest_escort === o.value}
+                    onClick={() => set('dest_escort', form.dest_escort === o.value ? '' : o.value)}
+                    className={`rounded-xl border px-3 py-2.5 text-sm font-medium ${form.dest_escort === o.value ? 'border-brand-700 bg-brand-700 text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
           </section>
 
           <section className="card space-y-4">
             <h2 className="font-bold text-slate-800">車と担当</h2>
             <div>
-              <label htmlFor="ride-vehicle" className="label">車 <span className="text-red-600">*</span></label>
+              <label htmlFor="ride-vehicle" className="label">車 {isTransport && <span className="text-red-600">*</span>}</label>
               <select id="ride-vehicle" className="input" value={form.vehicle_id} onChange={(e) => set('vehicle_id', e.target.value)}>
+                {!isTransport && <option value="">車を使わない</option>}
                 {activeVehicles.map((v) => <option key={v.id} value={v.id}>{v.name}{!v.active ? '（使っていない車）' : ''}</option>)}
               </select>
+              {!isTransport && <p className="mt-1 text-xs text-slate-500">車を使う場合だけ選んでください。選んだ車は、この時間ほかの予定を入れられなくなります。</p>}
             </div>
             <div>
               <label htmlFor="ride-driver" className="label">担当（ドライバー）</label>
@@ -401,7 +581,7 @@ export default function RideForm() {
             </div>
             <div>
               <label htmlFor="ride-notes" className="label">メモ</label>
-              <textarea id="ride-notes" rows={3} className="input" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} placeholder="付き添いの人数、気をつけることなど" />
+              <textarea id="ride-notes" rows={3} className="input" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} placeholder="気をつけること、伝えておきたいことなど" />
             </div>
           </section>
         </fieldset>
