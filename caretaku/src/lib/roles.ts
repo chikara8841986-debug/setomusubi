@@ -23,6 +23,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   ct_not_signed_in: 'ログインしてから、もう一度お試しください。',
   ct_cannot_demote_owner: '事業所の登録者（オーナー）は、管理者から外したり無効にしたりできません。',
   ct_member_not_found: '従業員が見つかりませんでした。画面を再読み込みしてください。',
+  ct_vehicle_busy: 'その車は、その時間にほかの予定や予約が入っています。時間か車を変えてください。',
+  ct_invalid_vehicle: 'その車はこの事業所の車ではありません。画面を再読み込みしてください。',
+  ct_invalid_driver: '担当者がこの事業所の従業員ではありません。画面を再読み込みしてください。',
+  ct_invalid_customer: '利用者が台帳に見つかりませんでした。画面を再読み込みしてください。',
+  'row-level security': 'この操作をする権限がありません。',
 }
 
 export function ctErrorMessage(error: { message?: string } | null | undefined, fallback: string): string {

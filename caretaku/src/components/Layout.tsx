@@ -6,9 +6,12 @@ export default function Layout() {
   const { current, signOut } = useAuth()
   const navigate = useNavigate()
 
+  const isAdmin = current?.role === 'admin'
   const nav = [
-    { to: '/', label: 'ホーム', end: true, show: true },
-    { to: '/members', label: '従業員', end: false, show: current?.role === 'admin' },
+    { to: '/', label: '予定', end: true, show: !!current },
+    { to: '/customers', label: '利用者', end: false, show: !!current },
+    { to: '/vehicles', label: '車両', end: false, show: isAdmin },
+    { to: '/members', label: '従業員', end: false, show: isAdmin },
   ].filter((n) => n.show)
 
   return (
@@ -35,14 +38,14 @@ export default function Layout() {
           </button>
         </div>
         {nav.length > 1 && (
-          <nav className="mx-auto flex max-w-3xl gap-1 px-2 pb-2" aria-label="メニュー">
+          <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-2 pb-2" aria-label="メニュー">
             {nav.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
                 end={n.end}
                 className={({ isActive }) =>
-                  `rounded-lg px-4 py-2 text-sm font-semibold ${
+                  `shrink-0 rounded-lg px-4 py-2 text-sm font-semibold ${
                     isActive ? 'bg-white text-brand-700' : 'text-brand-100 hover:bg-brand-600 hover:text-white'
                   }`
                 }

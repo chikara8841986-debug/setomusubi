@@ -9,11 +9,18 @@ import Home from './pages/Home'
 import Members from './pages/Members'
 import Forgot from './pages/Forgot'
 import Reset from './pages/Reset'
+import RideForm from './pages/RideForm'
+import Customers from './pages/Customers'
+import Vehicles from './pages/Vehicles'
 
 const TITLES: Record<string, string> = {
   '/login': 'ログイン',
   '/join': '従業員として参加',
   '/members': '従業員',
+  '/rides/new': '予定を追加',
+  '/rides': '予定',
+  '/customers': '利用者台帳',
+  '/vehicles': '車両',
   '/forgot': 'パスワードの再設定',
   '/reset': 'パスワードの再設定',
 }
@@ -44,6 +51,14 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+/** どこかの事業所に参加している人だけの画面 */
+function RequireMember({ children }: { children: ReactNode }) {
+  const { current, membershipsReady } = useAuth()
+  if (!membershipsReady) return <Loading />
+  if (!current) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
 /** 管理者だけの画面 */
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { current, membershipsReady } = useAuth()
@@ -70,6 +85,17 @@ export default function App() {
           }
         >
           <Route index element={<Home />} />
+          <Route path="rides/new" element={<RequireMember><RideForm /></RequireMember>} />
+          <Route path="rides/:id" element={<RequireMember><RideForm /></RequireMember>} />
+          <Route path="customers" element={<RequireMember><Customers /></RequireMember>} />
+          <Route
+            path="vehicles"
+            element={
+              <RequireAdmin>
+                <Vehicles />
+              </RequireAdmin>
+            }
+          />
           <Route
             path="members"
             element={
