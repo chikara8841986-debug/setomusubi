@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { ROLE_OPTIONS, ctErrorMessage, roleLabel } from '../lib/roles'
 import type { MemberRole } from '../lib/roles'
+import QrCode from '../components/QrCode'
 
 type MemberRow = {
   id: string
@@ -47,6 +48,8 @@ export default function Members() {
   const [createError, setCreateError] = useState('')
   const [justCreated, setJustCreated] = useState<InviteRow | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
+  // QRコードを開いている招待（トークン）。作った直後の招待は最初から開いておく
+  const [qrOpen, setQrOpen] = useState<string | null>(null)
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
@@ -109,6 +112,7 @@ export default function Members() {
       setCreateError(ctErrorMessage(error, '招待リンクを作れませんでした。もう一度お試しください。'))
       return
     }
+    setQrOpen(data as string)
     setJustCreated({
       id: 'new',
       role: newRole,
@@ -159,8 +163,30 @@ export default function Members() {
     void load()
   }
 
+  const InviteQr = ({ inv }: { inv: InviteRow }) =>
+    qrOpen === inv.token ? (
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <QrCode
+          text={inviteUrl(inv.token)}
+          label={`${inv.display_name}さんへの招待リンクのQRコード`}
+          downloadName={`ケアタク招待_${inv.display_name}.gif`}
+        />
+        <p className="mt-2 text-center text-sm text-slate-600">
+          {inv.display_name}さんのスマホのカメラで読み取ってもらうと、登録の画面が開きます。
+        </p>
+      </div>
+    ) : null
+
   const InviteActions = ({ inv }: { inv: InviteRow }) => (
     <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        className="btn-secondary px-4 py-2 text-sm"
+        aria-expanded={qrOpen === inv.token}
+        onClick={() => setQrOpen((cur) => (cur === inv.token ? null : inv.token))}
+      >
+        {qrOpen === inv.token ? 'QRコードを閉じる' : 'QRコードを表示'}
+      </button>
       <button type="button" className="btn-secondary px-4 py-2 text-sm" onClick={() => copy(inv.token)}>
         {copied === inv.token ? 'コピーしました' : '案内文をコピー'}
       </button>
@@ -233,6 +259,7 @@ export default function Members() {
             <p className="font-semibold text-emerald-900">
               {justCreated.display_name} さん（{roleLabel(justCreated.role)}）への招待リンクを作りました
             </p>
+            <InviteQr inv={justCreated} />
             <p className="break-all rounded-lg bg-white px-3 py-2 font-mono text-xs text-slate-700">{inviteUrl(justCreated.token)}</p>
             <InviteActions inv={justCreated} />
           </div>
@@ -255,6 +282,8 @@ export default function Members() {
                   <InviteActions inv={inv} />
                   <button type="button" className="btn-danger" onClick={() => revoke(inv.id)}>取り消す</button>
                 </div>
+                {/* 作った直後の招待は上の枠にQRを出しているので、一覧では重ねて出さない */}
+                {inv.token !== justCreated?.token && <InviteQr inv={inv} />}
               </li>
             ))}
           </ul>
